@@ -1,0 +1,9 @@
+services:
+  backend:
+    container_name: bars-backend
+    build:
+      context: ./backend
+      target: prod
+    ports:
+      - 8000:8000
+
