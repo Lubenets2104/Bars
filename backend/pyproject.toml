@@ -9,5 +9,4 @@ dependencies = [
     "alembic>=1.18.5",
     "pgvector>=0.4.2",
     "psycopg[binary]>=2.9.12",
-    "asyncpg>=0.31.0",
 ]

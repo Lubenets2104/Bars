@@ -32,7 +32,7 @@ pgpass = os.environ['POSTGRES_PASSWORD']
 pgdb = os.environ['POSTGRES_DB']
 pghost = os.environ['POSTGRES_HOST']
 config.set_main_option("sqlalchemy.url",
-                       f"postgresql+asyncpg://{pguser}:{pgpass}@{pghost}:5432/{pgdb}")
+                       f"postgresql+psycopg://{pguser}:{pgpass}@{pghost}:5432/{pgdb}")
 
 
 def run_migrations_offline() -> None:
