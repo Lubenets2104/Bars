@@ -1,9 +1,15 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { useFilesStore } from '@/shared/stores/files.store'
 import { detectFileType, isBusinessDocument } from '@/shared/utils/fileTypes'
 import { accessLabel, formatDate, formatFileSize, statusLabel } from '@/shared/utils/format'
 
+const router = useRouter()
 const filesStore = useFilesStore()
+
+function viewerHref(fileId: string) {
+  return router.resolve({ name: 'file-viewer', params: { id: fileId } }).href
+}
 </script>
 
 <template>
@@ -18,11 +24,13 @@ const filesStore = useFilesStore()
         <span>Дата</span>
       </div>
 
-      <button
+      <a
         v-for="file in filesStore.filteredFiles"
         :key="file.id"
         class="file-row"
-        @click="filesStore.selectFile(file.id)"
+        :href="viewerHref(file.id)"
+        :title="`${file.name}. Средний клик откроет файл в новой вкладке.`"
+        @click.prevent="filesStore.selectFile(file.id)"
       >
         <span class="file-name-cell">
           <span class="file-icon" :class="`file-icon--${file.kind}`">
@@ -49,15 +57,17 @@ const filesStore = useFilesStore()
           </mark>
         </span>
         <span>{{ formatDate(file.uploadedAt) }}</span>
-      </button>
+      </a>
     </template>
 
     <template v-else>
-      <button
+      <a
         v-for="file in filesStore.filteredFiles"
         :key="file.id"
         class="file-card"
-        @click="filesStore.selectFile(file.id)"
+        :href="viewerHref(file.id)"
+        :title="`${file.name}. Средний клик откроет файл в новой вкладке.`"
+        @click.prevent="filesStore.selectFile(file.id)"
       >
         <span class="file-card__top">
           <span class="file-icon" :class="`file-icon--${file.kind}`">
@@ -79,7 +89,7 @@ const filesStore = useFilesStore()
           </mark>
           <span>{{ detectFileType(file.name, file.mimeType).label }}</span>
         </span>
-      </button>
+      </a>
     </template>
 
     <div v-if="!filesStore.filteredFiles.length" class="empty-state">

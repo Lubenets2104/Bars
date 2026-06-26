@@ -1,13 +1,16 @@
 import { defineStore } from 'pinia'
 import { mockApi } from '@/shared/api/mockApi'
-import type { AccessLevel, Colleague, FileScope, FileViewMode, KnowledgeFile, KnowledgeFolder } from '@/shared/types'
+import type { AccessLevel, Colleague, FileScope, FileViewMode, KnowledgeFile, KnowledgeFolder, UploadFileSettings } from '@/shared/types'
 import { detectFileType } from '@/shared/utils/fileTypes'
 
-const LOCAL_FILES_KEY = 'onboardai.localFiles.v2'
-const PERMISSION_OVERRIDES_KEY = 'onboardai.filePermissionOverrides.v2'
-const CACHE_LIMIT_BYTES = 3 * 1024 * 1024
+const LOCAL_FILES_KEY = 'onboardai.localFiles.v8'
+const LOCAL_FOLDERS_KEY = 'onboardai.localFolders.v8'
+const PERMISSION_OVERRIDES_KEY = 'onboardai.filePermissionOverrides.v8'
+export const PER_FILE_CACHE_LIMIT_BYTES = 25 * 1024 * 1024
+export const TOTAL_CACHE_LIMIT_BYTES = 100 * 1024 * 1024
 
 type PermissionOverride = Pick<KnowledgeFile, 'id' | 'access' | 'sharedWith'>
+type StoredLocalFile = KnowledgeFile & { url?: string }
 
 function safeParse<T>(value: string | null, fallback: T): T {
   if (!value) return fallback
@@ -19,8 +22,10 @@ function safeParse<T>(value: string | null, fallback: T): T {
   }
 }
 
-function readFileAsDataUrl(file: File): Promise<string | undefined> {
-  if (file.size > CACHE_LIMIT_BYTES) return Promise.resolve(undefined)
+function readFileAsDataUrl(file: File, remainingCacheBytes: number): Promise<string | undefined> {
+  if (file.size > PER_FILE_CACHE_LIMIT_BYTES || file.size > remainingCacheBytes) {
+    return Promise.resolve(undefined)
+  }
 
   return new Promise((resolve) => {
     const reader = new FileReader()
@@ -30,8 +35,57 @@ function readFileAsDataUrl(file: File): Promise<string | undefined> {
   })
 }
 
+function cyrillicScore(value: string) {
+  const cyrillic = (value.match(/[А-Яа-яЁё]/g) ?? []).length
+  const broken = (value.match(/[�]/g) ?? []).length * 10
+  const mojibake = (value.match(/[ÐÑРЃРђРџРў]/g) ?? []).length
+  return cyrillic - broken - mojibake
+}
+
+function decodeTextBuffer(buffer: ArrayBuffer): string {
+  const utf8 = new TextDecoder('utf-8').decode(buffer)
+  let decoded = utf8
+
+  try {
+    const cp1251 = new TextDecoder('windows-1251').decode(buffer)
+    if (cyrillicScore(cp1251) > cyrillicScore(utf8)) decoded = cp1251
+  } catch {
+    // Some older browsers may not expose windows-1251 in TextDecoder.
+  }
+
+  return decoded.replace(/^\uFEFF/, '')
+}
+
+async function readTextContent(file: File): Promise<string | undefined> {
+  try {
+    return decodeTextBuffer(await file.arrayBuffer())
+  } catch {
+    return undefined
+  }
+}
+
 function folderBelongsToScope(folder: KnowledgeFolder | undefined, scope: FileScope) {
   return Boolean(folder && folder.scope === scope)
+}
+
+function defaultFolderId(scope: FileScope) {
+  return scope === 'personal' ? 'my-docs' : 'hr'
+}
+
+function dataUrlBytes(value?: string) {
+  if (!value?.startsWith('data:')) return 0
+  return Math.round(value.length * 0.75)
+}
+
+function sanitizeStoredFile(file: KnowledgeFile): StoredLocalFile {
+  if (file.url?.startsWith('data:')) return file
+
+  return {
+    ...file,
+    url: undefined,
+    storageMode: 'session',
+    description: file.description ?? 'Файл сохранён в списке, но содержимое доступно только в текущей сессии браузера.',
+  }
 }
 
 export const useFilesStore = defineStore('files', {
@@ -79,10 +133,27 @@ export const useFilesStore = defineStore('files', {
         return file.name.toLowerCase().includes(query)
           || file.extension.toLowerCase().includes(query)
           || file.description?.toLowerCase().includes(query)
+          || file.textContent?.toLowerCase().includes(query)
           || file.tags?.some((tag) => tag.toLowerCase().includes(query))
           || file.owner.toLowerCase().includes(query)
           || file.sharedWith.some((person) => person.toLowerCase().includes(query))
       })
+    },
+
+    cacheLimitBytes() {
+      return TOTAL_CACHE_LIMIT_BYTES
+    },
+
+    perFileCacheLimitBytes() {
+      return PER_FILE_CACHE_LIMIT_BYTES
+    },
+
+    cacheUsageBytes(state) {
+      return state.files.reduce((sum, file) => sum + dataUrlBytes(file.url), 0)
+    },
+
+    cacheUsagePercent(): number {
+      return Math.min(100, Math.round((this.cacheUsageBytes / TOTAL_CACHE_LIMIT_BYTES) * 100))
     },
 
     stats(state) {
@@ -100,7 +171,10 @@ export const useFilesStore = defineStore('files', {
 
   actions: {
     async loadInitialData() {
-      this.folders = await mockApi.getFolders()
+      const seedFolders = (await mockApi.getFolders()).map((folder) => ({ ...folder, isSeed: true }))
+      const localFolders = safeParse<KnowledgeFolder[]>(localStorage.getItem(LOCAL_FOLDERS_KEY), [])
+      this.folders = [...seedFolders, ...localFolders]
+
       this.colleagues = await mockApi.getColleagues()
       const seedFiles = await mockApi.getFiles()
       const localFiles = safeParse<KnowledgeFile[]>(localStorage.getItem(LOCAL_FILES_KEY), [])
@@ -135,15 +209,54 @@ export const useFilesStore = defineStore('files', {
       this.selectedFileId = null
     },
 
-    async addFiles(rawFiles: File[]) {
-      const createdFiles = await Promise.all(rawFiles.map(async (rawFile) => {
-        const detected = detectFileType(rawFile.name, rawFile.type)
-        const cachedUrl = await readFileAsDataUrl(rawFile)
-        const fallbackUrl = URL.createObjectURL(rawFile)
-        const folder = this.folders.find((item) => item.id === this.activeFolderId && item.scope === this.activeScope)
-        const folderId = folder?.id ?? (this.activeScope === 'personal' ? 'my-docs' : 'hr')
+    createFolder(name: string) {
+      const normalizedName = name.trim()
+      if (!normalizedName) return
 
-        return {
+      this.folders.push({
+        id: `local-folder-${crypto.randomUUID()}`,
+        name: normalizedName,
+        parentId: null,
+        scope: this.activeScope,
+        isSeed: false,
+      })
+
+      this.persistLocalFolders()
+    },
+
+    deleteFolder(folderId: string) {
+      const folder = this.folders.find((item) => item.id === folderId)
+      if (!folder || folder.isSeed) return
+
+      const fallbackFolderId = defaultFolderId(folder.scope)
+      this.files.forEach((file) => {
+        if (file.folderId === folder.id) file.folderId = fallbackFolderId
+      })
+      this.folders = this.folders.filter((item) => item.id !== folder.id)
+
+      if (this.activeFolderId === folder.id) this.activeFolderId = 'all'
+
+      this.persistLocalFolders()
+      this.persistLocalFiles()
+    },
+
+    async addFiles(rawFiles: File[], settings: UploadFileSettings[] = []) {
+      const createdFiles: KnowledgeFile[] = []
+
+      for (const [index, rawFile] of rawFiles.entries()) {
+        const detected = detectFileType(rawFile.name, rawFile.type)
+        const remainingCache = Math.max(0, TOTAL_CACHE_LIMIT_BYTES - this.cacheUsageBytes - createdFiles.reduce((sum, file) => sum + dataUrlBytes(file.url), 0))
+        const cachedUrl = await readFileAsDataUrl(rawFile, remainingCache)
+        const fallbackUrl = cachedUrl ?? URL.createObjectURL(rawFile)
+        const targetScope: FileScope = 'personal'
+        const activePersonalFolder = this.folders.find((item) => item.id === this.activeFolderId && item.scope === targetScope)
+        const folderId = activePersonalFolder?.id ?? defaultFolderId(targetScope)
+        const textContent = detected.kind === 'text' ? await readTextContent(rawFile) : undefined
+        const accessSettings = settings[index]
+        const access = accessSettings?.access ?? 'private'
+        const sharedWith = access === 'shared' ? accessSettings?.sharedWith ?? [] : []
+
+        createdFiles.push({
           id: `local-${crypto.randomUUID()}`,
           name: rawFile.name,
           kind: detected.kind,
@@ -153,19 +266,38 @@ export const useFilesStore = defineStore('files', {
           uploadedAt: new Date().toISOString(),
           status: detected.kind === 'unknown' ? 'error' : 'uploaded',
           folderId,
-          scope: this.activeScope,
+          scope: targetScope,
           owner: 'Стажёр',
-          access: this.activeScope === 'personal' ? 'private' : 'company',
-          sharedWith: [],
-          url: cachedUrl ?? fallbackUrl,
-          description: detected.preview,
-          tags: ['локально'],
+          access,
+          sharedWith,
+          url: fallbackUrl,
+          textContent,
+          description: cachedUrl
+            ? detected.preview
+            : `${detected.preview} Содержимое доступно до перезагрузки страницы: файл больше локального лимита или временное хранилище браузера заполнено.`,
+          tags: cachedUrl ? ['локально', 'кеш'] : ['локально', 'сессия'],
           isSeed: false,
-        } satisfies KnowledgeFile
-      }))
+          storageMode: cachedUrl ? 'cached' : 'session',
+        })
+      }
 
       this.files = [...createdFiles, ...this.files]
+      this.activeScope = 'personal'
+      this.activeFolderId = 'all'
       this.persistLocalFiles()
+    },
+
+    async ensureTextContent(fileId: string) {
+      const file = this.files.find((item) => item.id === fileId)
+      if (!file || file.kind !== 'text' || file.textContent || !file.url) return
+
+      try {
+        const response = await fetch(file.url)
+        const buffer = await response.arrayBuffer()
+        file.textContent = decodeTextBuffer(buffer)
+      } catch {
+        file.textContent = 'Не удалось прочитать текстовый файл в браузере. Исходник можно скачать и открыть локально.'
+      }
     },
 
     deleteFile(fileId: string) {
@@ -222,8 +354,24 @@ export const useFilesStore = defineStore('files', {
     },
 
     persistLocalFiles() {
-      const localFiles = this.files.filter((file) => !file.isSeed)
-      localStorage.setItem(LOCAL_FILES_KEY, JSON.stringify(localFiles))
+      const localFiles = this.files.filter((file) => !file.isSeed).map(sanitizeStoredFile)
+
+      try {
+        localStorage.setItem(LOCAL_FILES_KEY, JSON.stringify(localFiles))
+      } catch {
+        const metadataOnly = localFiles.map((file) => ({
+          ...file,
+          url: undefined,
+          storageMode: 'session' as const,
+          description: file.description ?? 'Метаданные сохранены, содержимое будет доступно после подключения backend-хранилища.',
+        }))
+        localStorage.setItem(LOCAL_FILES_KEY, JSON.stringify(metadataOnly))
+      }
+    },
+
+    persistLocalFolders() {
+      const localFolders = this.folders.filter((folder) => !folder.isSeed)
+      localStorage.setItem(LOCAL_FOLDERS_KEY, JSON.stringify(localFolders))
     },
 
     persistPermissionOverrides() {

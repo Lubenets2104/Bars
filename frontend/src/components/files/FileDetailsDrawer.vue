@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useFilesStore } from '@/shared/stores/files.store'
 import { detectFileType } from '@/shared/utils/fileTypes'
-import { accessLabel, formatDate, formatFileSize, scopeLabel, statusLabel } from '@/shared/utils/format'
+import { accessLabel, formatDate, formatFileSize, scopeLabel } from '@/shared/utils/format'
 import type { AccessLevel } from '@/shared/types'
 
+const router = useRouter()
 const filesStore = useFilesStore()
 const selectedColleague = ref('')
 const file = computed(() => filesStore.selectedFile)
@@ -15,23 +17,38 @@ const accessOptions: { value: AccessLevel; label: string; hint: string }[] = [
   { value: 'company', label: 'Компания', hint: 'общий доступ для базы знаний' },
 ]
 
-const canOpenInline = computed(() => {
+const canPreviewInApp = computed(() => {
   if (!file.value) return false
-  return Boolean(file.value.previewUrl || file.value.url)
+  return Boolean(file.value.textContent || file.value.previewUrl || ['pdf', 'image', 'text'].includes(file.value.kind) && file.value.url)
 })
+
+const canPrint = computed(() => Boolean(canPreviewInApp.value && ['pdf', 'image', 'text', 'word', 'excel'].includes(file.value?.kind ?? '')))
+const canDownload = computed(() => Boolean(file.value?.url))
+const viewerHref = computed(() => file.value ? router.resolve({ name: 'file-viewer', params: { id: file.value.id } }).href : '#')
 
 const inlinePreviewUrl = computed(() => {
   if (!file.value) return ''
-
+  if (['pdf', 'image'].includes(file.value.kind)) return file.value.url ?? ''
   if (file.value.previewUrl) return file.value.previewUrl
-  if (['pdf', 'image', 'text'].includes(file.value.kind)) return file.value.url ?? ''
-
   return ''
 })
 
-watch(file, () => {
-  selectedColleague.value = filesStore.colleagues[0]?.name ?? ''
+const downloadLabel = computed(() => {
+  if (!file.value) return 'Скачать'
+  const ext = file.value.extension?.toUpperCase()
+  return ext && ext !== 'UNKNOWN' ? `Скачать ${ext}` : 'Скачать файл'
 })
+
+watch(
+  file,
+  async (nextFile) => {
+    selectedColleague.value = filesStore.colleagues[0]?.name ?? ''
+    if (nextFile?.kind === 'text' && !nextFile.textContent) {
+      await filesStore.ensureTextContent(nextFile.id)
+    }
+  },
+  { immediate: true },
+)
 
 async function shareFile() {
   if (!file.value) return
@@ -52,12 +69,8 @@ async function shareFile() {
 }
 
 function printFile() {
-  if (!file.value?.url) {
-    window.print()
-    return
-  }
-
-  const printWindow = window.open(file.value.previewUrl ?? file.value.url, '_blank')
+  if (!canPreviewInApp.value) return
+  const printWindow = window.open(viewerHref.value, '_blank')
   printWindow?.focus()
 }
 
@@ -85,9 +98,24 @@ function addColleague() {
         <button class="icon-button" @click="filesStore.closePreview()">×</button>
       </header>
 
-      <section class="preview-card" :class="{ 'preview-card--document': inlinePreviewUrl && file.kind !== 'image' }">
+      <a
+        v-if="canPreviewInApp"
+        class="preview-card preview-card--clickable"
+        :class="{ 'preview-card--document': inlinePreviewUrl && file.kind !== 'image' }"
+        :href="viewerHref"
+        title="Развернуть просмотр. Средний клик откроет просмотр в новой вкладке."
+      >
+        <pre
+          v-if="file.kind === 'text' && file.textContent"
+          class="text-preview text-preview--compact"
+        >{{ file.textContent }}</pre>
+        <div v-else-if="file.kind === 'text'" class="preview-placeholder">
+          <div class="preview-placeholder__icon">TXT</div>
+          <h3>Текст загружается</h3>
+          <p>Если файл большой или временный, откройте полный просмотр.</p>
+        </div>
         <iframe
-          v-if="inlinePreviewUrl && file.kind !== 'image'"
+          v-else-if="inlinePreviewUrl && file.kind !== 'image'"
           :src="inlinePreviewUrl"
           title="File preview"
         />
@@ -101,11 +129,23 @@ function addColleague() {
           <h3>{{ meta.label }}</h3>
           <p>{{ meta.preview }}</p>
         </div>
-      </section>
+        <span class="preview-card__hint">Развернуть</span>
+      </a>
+
+      <div
+        v-else
+        class="preview-card"
+        :class="{ 'preview-card--document': inlinePreviewUrl && file.kind !== 'image' }"
+      >
+        <div class="preview-placeholder">
+          <div class="preview-placeholder__icon">{{ meta.icon }}</div>
+          <h3>{{ meta.label }}</h3>
+          <p>{{ meta.preview }}</p>
+        </div>
+      </div>
 
       <p v-if="file.kind === 'word' || file.kind === 'excel'" class="preview-note">
-        Word/Excel браузер сам по себе нормально не рендерит локально, поэтому для сайта подключено HTML-превью.
-        Исходный файл остаётся доступен по кнопке «Открыть».
+        Для Word/Excel в прототипе показывается HTML-превью. Исходный файл доступен через «Скачать».
       </p>
 
       <section class="details-grid">
@@ -128,10 +168,6 @@ function addColleague() {
         <div>
           <span>Загружен</span>
           <strong>{{ formatDate(file.uploadedAt) }}</strong>
-        </div>
-        <div>
-          <span>Статус</span>
-          <strong>{{ statusLabel(file.status) }}</strong>
         </div>
       </section>
 
@@ -193,9 +229,14 @@ function addColleague() {
 
       <section class="drawer-actions">
         <button class="primary-button" @click="filesStore.markAsProcessing(file.id)">Индексировать</button>
-        <button class="secondary-button" :disabled="!canOpenInline" @click="printFile">Печать</button>
+        <button v-if="canPrint" class="secondary-button" @click="printFile">Печать</button>
+        <a
+          v-if="canDownload"
+          class="secondary-button link-button"
+          :href="file.url"
+          :download="file.name"
+        >{{ downloadLabel }}</a>
         <button class="secondary-button" @click="shareFile">Поделиться</button>
-        <a v-if="file.url" class="secondary-button link-button" :href="file.url" target="_blank" rel="noreferrer">Открыть</a>
         <button class="danger-button" @click="filesStore.deleteFile(file.id)">Удалить</button>
       </section>
     </template>

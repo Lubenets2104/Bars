@@ -35,6 +35,7 @@ type SeedFileInput = {
   sharedWith?: string[]
   description: string
   tags?: string[]
+  sourceName?: string
 }
 
 function makeFile(input: SeedFileInput): KnowledgeFile {
@@ -54,11 +55,12 @@ function makeFile(input: SeedFileInput): KnowledgeFile {
     owner: input.owner,
     access: input.access,
     sharedWith: input.sharedWith ?? [],
-    url: fileUrl(input.name),
+    url: fileUrl(input.sourceName ?? input.name),
     previewUrl: previewUrl(input.id),
     description: input.description,
     tags: input.tags ?? [],
     isSeed: true,
+    storageMode: 'seed',
   }
 }
 
@@ -66,6 +68,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-1',
     name: 'Регламент_оформления_отпуска.pdf',
+    sourceName: 'vacation-policy.pdf',
     size: 49133,
     uploadedAgo: 90,
     status: 'ready',
@@ -79,6 +82,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-2',
     name: 'Welcome_pack_нового_сотрудника.docx',
+    sourceName: 'welcome-pack.docx',
     size: 38234,
     uploadedAgo: 240,
     status: 'processing',
@@ -92,6 +96,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-3',
     name: 'Политика_адаптации_90_дней.docx',
+    sourceName: 'adaptation-90-days.docx',
     size: 38217,
     uploadedAgo: 510,
     status: 'ready',
@@ -105,6 +110,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-4',
     name: 'Инструкция_Wi-Fi_и_VPN.pdf',
+    sourceName: 'wifi-vpn-guide.pdf',
     size: 48091,
     uploadedAgo: 20,
     status: 'ready',
@@ -118,6 +124,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-5',
     name: 'Регламент_выдачи_доступов.pdf',
+    sourceName: 'access-management-policy.pdf',
     size: 48267,
     uploadedAgo: 1440,
     status: 'ready',
@@ -131,6 +138,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-6',
     name: 'Чеклист_настройки_рабочего_места.txt',
+    sourceName: 'workplace-checklist.txt',
     size: 345,
     uploadedAgo: 76,
     status: 'ready',
@@ -144,6 +152,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-7',
     name: 'Шаблон_NDA.docx',
+    sourceName: 'nda-template.docx',
     size: 38166,
     uploadedAgo: 860,
     status: 'ready',
@@ -157,6 +166,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-8',
     name: 'Договор_оказания_услуг_шаблон.docx',
+    sourceName: 'service-agreement-template.docx',
     size: 38100,
     uploadedAgo: 1180,
     status: 'ready',
@@ -170,6 +180,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-9',
     name: 'Реестр_согласований_договоров.xlsx',
+    sourceName: 'contract-approval-register.xlsx',
     size: 5180,
     uploadedAgo: 360,
     status: 'ready',
@@ -184,6 +195,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-10',
     name: 'Заявка_на_оборудование.xlsx',
+    sourceName: 'equipment-request.xlsx',
     size: 5242,
     uploadedAgo: 2520,
     status: 'error',
@@ -198,6 +210,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-11',
     name: 'Политика_командировочных_расходов.pdf',
+    sourceName: 'business-trip-expense-policy.pdf',
     size: 48487,
     uploadedAgo: 620,
     status: 'ready',
@@ -211,6 +224,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-12',
     name: 'Бюджет_онбординга_Q3.xlsx',
+    sourceName: 'onboarding-budget-q3.xlsx',
     size: 5158,
     uploadedAgo: 440,
     status: 'ready',
@@ -225,6 +239,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-13',
     name: 'Личный_план_стажировки.docx',
+    sourceName: 'internship-plan.docx',
     size: 38174,
     uploadedAgo: 35,
     status: 'uploaded',
@@ -238,6 +253,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-14',
     name: 'Конспект_созвона_с_наставником.txt',
+    sourceName: 'mentor-call-notes.txt',
     size: 456,
     uploadedAgo: 12,
     status: 'ready',
@@ -252,6 +268,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-15',
     name: 'Черновик_служебной_записки.docx',
+    sourceName: 'service-note-draft.docx',
     size: 38146,
     uploadedAgo: 180,
     status: 'uploaded',
@@ -265,6 +282,7 @@ export const mockFiles: KnowledgeFile[] = [
   makeFile({
     id: 'file-16',
     name: 'TODO_по_фронтенду.md',
+    sourceName: 'frontend-todo.md',
     size: 261,
     uploadedAgo: 7,
     status: 'ready',

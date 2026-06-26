@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useFilesStore } from '@/shared/stores/files.store'
 import type { FileScope } from '@/shared/types'
 
 const filesStore = useFilesStore()
 const scopeFolders = computed(() => filesStore.scopeFolders)
+const newFolderName = ref('')
+const isCreatingFolder = ref(false)
+const activeFolder = computed(() => filesStore.activeFolder)
+const canDeleteActiveFolder = computed(() => Boolean(activeFolder.value && !activeFolder.value.isSeed))
 
 const scopes: { id: FileScope; label: string; hint: string }[] = [
   { id: 'common', label: 'Общая база', hint: 'регламенты компании' },
@@ -17,6 +21,21 @@ function countFiles(folderId: string) {
 
 function countScope(scope: FileScope) {
   return filesStore.files.filter((file) => file.scope === scope).length
+}
+
+function createFolder() {
+  filesStore.createFolder(newFolderName.value)
+  newFolderName.value = ''
+  isCreatingFolder.value = false
+}
+
+function deleteActiveFolder() {
+  if (!activeFolder.value) return
+
+  const approved = confirm(`Удалить папку «${activeFolder.value.name}»? Файлы будут перенесены в основной раздел.`)
+  if (!approved) return
+
+  filesStore.deleteFolder(activeFolder.value.id)
 }
 </script>
 
@@ -48,7 +67,15 @@ function countScope(scope: FileScope) {
       <strong>{{ filesStore.scopedFiles.length }}</strong>
     </button>
 
-    <div class="tree-section-title">Папки</div>
+    <div class="tree-section-title tree-section-title--with-action">
+      <span>Папки</span>
+      <button class="tree-mini-action" @click="isCreatingFolder = !isCreatingFolder">＋</button>
+    </div>
+
+    <form v-if="isCreatingFolder" class="folder-create-form" @submit.prevent="createFolder">
+      <input v-model="newFolderName" placeholder="Название папки" autofocus />
+      <button class="primary-button" :disabled="!newFolderName.trim()">Создать</button>
+    </form>
 
     <button
       v-for="folder in scopeFolders"
@@ -60,6 +87,14 @@ function countScope(scope: FileScope) {
       <span class="folder-icon">▰</span>
       <span>{{ folder.name }}</span>
       <strong>{{ countFiles(folder.id) }}</strong>
+    </button>
+
+    <button
+      v-if="canDeleteActiveFolder"
+      class="danger-button tree-delete-folder"
+      @click="deleteActiveFolder"
+    >
+      Удалить выбранную папку
     </button>
 
     <div class="tree-access-note">
