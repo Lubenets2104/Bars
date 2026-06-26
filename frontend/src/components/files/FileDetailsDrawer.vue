@@ -1,17 +1,42 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useFilesStore } from '@/shared/stores/files.store'
 import { detectFileType } from '@/shared/utils/fileTypes'
-import { formatDate, formatFileSize, statusLabel } from '@/shared/utils/format'
+import { accessLabel, formatDate, formatFileSize, scopeLabel, statusLabel } from '@/shared/utils/format'
+import type { AccessLevel } from '@/shared/types'
 
 const filesStore = useFilesStore()
+const selectedColleague = ref('')
 const file = computed(() => filesStore.selectedFile)
 const meta = computed(() => file.value ? detectFileType(file.value.name, file.value.mimeType) : null)
+const accessOptions: { value: AccessLevel; label: string; hint: string }[] = [
+  { value: 'private', label: 'Только я', hint: 'виден только владельцу' },
+  { value: 'shared', label: 'По списку', hint: 'доступ конкретным коллегам' },
+  { value: 'company', label: 'Компания', hint: 'общий доступ для базы знаний' },
+]
+
+const canOpenInline = computed(() => {
+  if (!file.value) return false
+  return Boolean(file.value.previewUrl || file.value.url)
+})
+
+const inlinePreviewUrl = computed(() => {
+  if (!file.value) return ''
+
+  if (file.value.previewUrl) return file.value.previewUrl
+  if (['pdf', 'image', 'text'].includes(file.value.kind)) return file.value.url ?? ''
+
+  return ''
+})
+
+watch(file, () => {
+  selectedColleague.value = filesStore.colleagues[0]?.name ?? ''
+})
 
 async function shareFile() {
   if (!file.value) return
 
-  const shareText = `Документ из базы знаний OnboardAI: ${file.value.name}`
+  const shareText = `Документ из OnboardAI: ${file.value.name}`
 
   if (navigator.share) {
     await navigator.share({
@@ -32,8 +57,18 @@ function printFile() {
     return
   }
 
-  const printWindow = window.open(file.value.url, '_blank')
+  const printWindow = window.open(file.value.previewUrl ?? file.value.url, '_blank')
   printWindow?.focus()
+}
+
+function updateAccess(access: AccessLevel) {
+  if (!file.value) return
+  filesStore.updateAccess(file.value.id, access)
+}
+
+function addColleague() {
+  if (!file.value || !selectedColleague.value) return
+  filesStore.shareWithColleague(file.value.id, selectedColleague.value)
 }
 </script>
 
@@ -50,11 +85,11 @@ function printFile() {
         <button class="icon-button" @click="filesStore.closePreview()">×</button>
       </header>
 
-      <section class="preview-card">
+      <section class="preview-card" :class="{ 'preview-card--document': inlinePreviewUrl && file.kind !== 'image' }">
         <iframe
-          v-if="file.kind === 'pdf' && file.url"
-          :src="file.url"
-          title="PDF preview"
+          v-if="inlinePreviewUrl && file.kind !== 'image'"
+          :src="inlinePreviewUrl"
+          title="File preview"
         />
         <img
           v-else-if="file.kind === 'image' && file.url"
@@ -68,14 +103,23 @@ function printFile() {
         </div>
       </section>
 
+      <p v-if="file.kind === 'word' || file.kind === 'excel'" class="preview-note">
+        Word/Excel браузер сам по себе нормально не рендерит локально, поэтому для сайта подключено HTML-превью.
+        Исходный файл остаётся доступен по кнопке «Открыть».
+      </p>
+
       <section class="details-grid">
+        <div>
+          <span>Раздел</span>
+          <strong>{{ scopeLabel(file.scope) }}</strong>
+        </div>
+        <div>
+          <span>Владелец</span>
+          <strong>{{ file.owner }}</strong>
+        </div>
         <div>
           <span>Формат</span>
           <strong>{{ meta.label }}</strong>
-        </div>
-        <div>
-          <span>Расширение</span>
-          <strong>.{{ file.extension }}</strong>
         </div>
         <div>
           <span>Размер</span>
@@ -89,16 +133,69 @@ function printFile() {
           <span>Статус</span>
           <strong>{{ statusLabel(file.status) }}</strong>
         </div>
-        <div>
-          <span>MIME</span>
-          <strong>{{ file.mimeType }}</strong>
+      </section>
+
+      <section class="permissions-card">
+        <div class="permissions-card__head">
+          <div>
+            <p class="eyebrow">Права доступа</p>
+            <h3>{{ accessLabel(file.access) }}</h3>
+          </div>
+          <mark class="access-chip" :class="`access-chip--${file.access}`">
+            {{ accessLabel(file.access) }}
+          </mark>
         </div>
+
+        <div class="access-options">
+          <button
+            v-for="option in accessOptions"
+            :key="option.value"
+            :class="{ 'access-option--active': file.access === option.value }"
+            @click="updateAccess(option.value)"
+          >
+            <strong>{{ option.label }}</strong>
+            <small>{{ option.hint }}</small>
+          </button>
+        </div>
+
+        <template v-if="file.access === 'company'">
+          <p class="muted-note">
+            Документ доступен всей компании, поэтому отдельный список коллег не требуется.
+          </p>
+        </template>
+
+        <template v-else>
+          <div class="share-box-drawer">
+            <select v-model="selectedColleague">
+              <option
+                v-for="colleague in filesStore.colleagues"
+                :key="colleague.id"
+                :value="colleague.name"
+              >
+                {{ colleague.name }} · {{ colleague.department }}
+              </option>
+            </select>
+            <button class="secondary-button" @click="addColleague">Поделиться</button>
+          </div>
+
+          <div v-if="file.sharedWith.length" class="shared-list">
+            <span
+              v-for="person in file.sharedWith"
+              :key="person"
+            >
+              {{ person }}
+              <button @click="filesStore.unshareWithColleague(file.id, person)">×</button>
+            </span>
+          </div>
+          <p v-else class="muted-note">Пока файл никому отдельно не расшарен.</p>
+        </template>
       </section>
 
       <section class="drawer-actions">
         <button class="primary-button" @click="filesStore.markAsProcessing(file.id)">Индексировать</button>
-        <button class="secondary-button" @click="printFile">Печать</button>
+        <button class="secondary-button" :disabled="!canOpenInline" @click="printFile">Печать</button>
         <button class="secondary-button" @click="shareFile">Поделиться</button>
+        <a v-if="file.url" class="secondary-button link-button" :href="file.url" target="_blank" rel="noreferrer">Открыть</a>
         <button class="danger-button" @click="filesStore.deleteFile(file.id)">Удалить</button>
       </section>
     </template>

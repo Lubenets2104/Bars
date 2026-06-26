@@ -4,16 +4,22 @@ import { useFilesStore } from '@/shared/stores/files.store'
 
 const filesStore = useFilesStore()
 const isDragging = ref(false)
+const isUploading = ref(false)
 const inputRef = ref<HTMLInputElement | null>(null)
 
-function addFiles(fileList: FileList | null) {
+async function addFiles(fileList: FileList | null) {
   if (!fileList?.length) return
-  filesStore.addFiles(Array.from(fileList))
+
+  isUploading.value = true
+  await filesStore.addFiles(Array.from(fileList))
+  isUploading.value = false
+
+  if (inputRef.value) inputRef.value.value = ''
 }
 
-function onDrop(event: DragEvent) {
+async function onDrop(event: DragEvent) {
   isDragging.value = false
-  addFiles(event.dataTransfer?.files ?? null)
+  await addFiles(event.dataTransfer?.files ?? null)
 }
 </script>
 
@@ -31,14 +37,19 @@ function onDrop(event: DragEvent) {
       type="file"
       multiple
       hidden
-      accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv"
+      accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg"
       @change="addFiles(($event.target as HTMLInputElement).files)"
     />
     <div class="upload-zone__icon">＋</div>
     <div>
       <h3>Добавить документы</h3>
-      <p>Перетащите PDF, Word, Excel, PowerPoint или TXT-файлы сюда.</p>
+      <p>
+        Перетащите PDF, Word, Excel, PowerPoint или TXT-файлы сюда.
+        Новые файлы попадут в активный раздел и частично сохранятся в localStorage.
+      </p>
     </div>
-    <button class="secondary-button" @click="inputRef?.click()">Выбрать файлы</button>
+    <button class="secondary-button" :disabled="isUploading" @click="inputRef?.click()">
+      {{ isUploading ? 'Добавление...' : 'Выбрать файлы' }}
+    </button>
   </section>
 </template>

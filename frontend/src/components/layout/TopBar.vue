@@ -5,7 +5,6 @@ import { useFilesStore } from '@/shared/stores/files.store'
 
 const authStore = useAuthStore()
 const filesStore = useFilesStore()
-
 const stats = computed(() => filesStore.stats)
 </script>
 
@@ -16,10 +15,15 @@ const stats = computed(() => filesStore.stats)
       <h1>Корпоративный AI-ассистент</h1>
     </div>
 
+
     <div class="topbar__right">
       <div class="mini-stat">
         <span>{{ stats.ready }}/{{ stats.total }}</span>
         <small>готово к поиску</small>
+      </div>
+      <div class="mini-stat mini-stat--soft">
+        <span>{{ stats.personal }}</span>
+        <small>личных файлов</small>
       </div>
       <div class="profile-pill">
         <div class="avatar">{{ authStore.user?.name.slice(0, 1) ?? 'С' }}</div>

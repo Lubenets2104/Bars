@@ -1,3 +1,5 @@
+import type { AccessLevel, FileScope } from '@/shared/types'
+
 export function formatFileSize(bytes: number): string {
   if (bytes === 0) return '0 Б'
 
@@ -26,4 +28,23 @@ export function statusLabel(status: string): string {
   }
 
   return labels[status] ?? status
+}
+
+export function accessLabel(access: AccessLevel): string {
+  const labels: Record<AccessLevel, string> = {
+    private: 'Только я',
+    shared: 'Доступ по списку',
+    company: 'Вся компания',
+  }
+
+  return labels[access]
+}
+
+export function scopeLabel(scope: FileScope): string {
+  const labels: Record<FileScope, string> = {
+    common: 'Общая база',
+    personal: 'Личные файлы',
+  }
+
+  return labels[scope]
 }

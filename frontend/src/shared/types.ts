@@ -9,6 +9,9 @@ export type FileKind =
   | 'unknown'
 
 export type FileStatus = 'uploaded' | 'processing' | 'ready' | 'error'
+export type FileScope = 'common' | 'personal'
+export type AccessLevel = 'private' | 'shared' | 'company'
+export type FileViewMode = 'list' | 'grid'
 
 export type KnowledgeFile = {
   id: string
@@ -20,14 +23,22 @@ export type KnowledgeFile = {
   uploadedAt: string
   status: FileStatus
   folderId: string
+  scope: FileScope
+  owner: string
+  access: AccessLevel
+  sharedWith: string[]
   url?: string
+  previewUrl?: string
   description?: string
+  tags?: string[]
+  isSeed?: boolean
 }
 
 export type KnowledgeFolder = {
   id: string
   name: string
   parentId: string | null
+  scope: FileScope
   color?: string
 }
 
@@ -40,6 +51,13 @@ export type ChatMessage = {
 }
 
 export type UserProfile = {
+  name: string
+  role: string
+  department: string
+}
+
+export type Colleague = {
+  id: string
   name: string
   role: string
   department: string

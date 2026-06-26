@@ -1,18 +1,28 @@
 # OnboardAI Frontend Skeleton
 
-Минималистичный Vue 3 + Vite скелет для корпоративного AI-ассистента.
+Кликабельный Vue/Vite MVP корпоративного AI-ассистента для летней практики.
 
-## Что уже есть
+## Что есть в текущей версии
 
-- заглушка авторизации;
-- основной layout: сайдбар, верхняя панель, рабочая область;
-- чат с моковыми сообщениями;
-- файловая система базы знаний: папки, документы, статусы обработки;
-- drag-and-drop загрузка файлов;
-- распознавание форматов деловых документов по MIME/расширению;
-- окно просмотра файла;
-- действия: открыть, печать, поделиться, удалить;
-- моковый API-слой, который потом можно заменить на FastAPI.
+- Моковая авторизация.
+- Быстрый переключатель сверху: **База знаний / AI-чат**.
+- Левая навигация остаётся как карта разделов, но основной переход теперь рядом с шапкой.
+- Общая база знаний и отдельный раздел **Личные файлы**.
+- Папки для HR, IT, договоров, финансов, личных документов и заметок.
+- Переключение отображения файлов: **список / сетка**.
+- Распознавание форматов PDF, Word, Excel, PowerPoint, TXT, MD, CSV, изображений и архивов.
+- Встроенный просмотр:
+  - PDF через браузерный iframe;
+  - TXT/MD через iframe;
+  - DOCX/XLSX через подготовленные HTML-превью;
+  - изображения через `<img>`.
+- Права доступа к файлам:
+  - только я;
+  - доступ по списку;
+  - вся компания.
+- Условная кнопка «Поделиться» и список коллег.
+- Локальный cache через `localStorage` для прав доступа и небольших пользовательских загрузок.
+- 17 демонстрационных деловых файлов в `public/sample-files`.
 
 ## Запуск
 
@@ -21,16 +31,52 @@ npm install
 npm run dev
 ```
 
-## Где менять интеграцию с backend
+Открыть:
 
-Сейчас данные лежат в `src/shared/api/mockApi.ts` и Pinia stores. Когда FastAPI будет готов, меняйте реализацию функций в `src/shared/api/client.ts` / `mockApi.ts`, не переписывая компоненты.
+```txt
+http://localhost:5173
+```
 
-## Предлагаемые будущие API
+## Где лежат моковые документы
 
-- `GET /api/files`
-- `POST /api/files`
-- `GET /api/files/:id`
-- `DELETE /api/files/:id`
-- `POST /api/chat`
-- `GET /api/chat/history`
-- `WS /ws/voice`
+```txt
+public/sample-files/
+public/previews/
+```
+
+Файлы в `sample-files` — реальные демонстрационные PDF/DOCX/XLSX/TXT/MD.  
+HTML-превью в `previews` используются для просмотра Word/Excel внутри сайта без backend-конвертера.
+
+## Где менять моковые данные
+
+```txt
+src/shared/api/mockApi.ts
+```
+
+## Где логика файлов
+
+```txt
+src/shared/stores/files.store.ts
+src/shared/utils/fileTypes.ts
+```
+
+## Будущий backend-контракт
+
+Пока API нет, слой сделан под будущую замену моков на реальные запросы FastAPI:
+
+```txt
+GET    /api/files
+POST   /api/files
+GET    /api/files/:id
+PATCH  /api/files/:id/access
+DELETE /api/files/:id
+POST   /api/chat
+WS     /ws/voice
+```
+
+
+## v3 changes
+
+- Removed duplicate top navigation switch; navigation remains in the left sidebar.
+- Stabilized list/grid switching in the knowledge base layout.
+- Company-wide file access hides the colleague sharing list.
