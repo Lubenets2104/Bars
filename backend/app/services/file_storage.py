@@ -60,6 +60,7 @@ def _fresh_storage() -> dict[str, list[dict[str, Any]]]:
         'users': USERS,
         'folders': DEFAULT_FOLDERS,
         'files': [],
+        'ragChunks': [],
         'notifications': [],
         'chatMessages': [],
     }
@@ -134,6 +135,56 @@ def _file_path(file_record: dict[str, Any]) -> Path:
     if not path.exists():
         raise HTTPException(status_code=404, detail='File content is missing')
     return path
+
+
+def extract_file_text(file_record: dict[str, Any]) -> str:
+    path = _file_path(file_record)
+    kind = file_record.get('kind')
+    extension = path.suffix.lower()
+
+    if kind == 'text':
+        return _decode_text_bytes(path.read_bytes())
+
+    if kind == 'word' and extension == '.docx':
+        with zipfile.ZipFile(path) as archive:
+            xml_content = archive.read('word/document.xml')
+        root = ET.fromstring(xml_content)
+        namespace = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
+        paragraphs: list[str] = []
+        for paragraph in root.findall('.//w:p', namespace):
+            text = ''.join(node.text or '' for node in paragraph.findall('.//w:t', namespace)).strip()
+            if text:
+                paragraphs.append(text)
+        return '\n'.join(paragraphs)
+
+    if kind == 'excel' and extension == '.xlsx':
+        with zipfile.ZipFile(path) as archive:
+            shared_strings: list[str] = []
+            if 'xl/sharedStrings.xml' in archive.namelist():
+                shared_root = ET.fromstring(archive.read('xl/sharedStrings.xml'))
+                shared_strings = [''.join(text_node.text or '' for text_node in item.iter() if text_node.tag.endswith('}t')) for item in shared_root]
+
+            values: list[str] = []
+            sheet_names = [
+                name for name in archive.namelist()
+                if name.startswith('xl/worksheets/sheet') and name.endswith('.xml')
+            ]
+            for sheet_name in sheet_names:
+                sheet_root = ET.fromstring(archive.read(sheet_name))
+                for cell in sheet_root.iter():
+                    if not cell.tag.endswith('}c'):
+                        continue
+                    value_node = next((child for child in cell if child.tag.endswith('}v')), None)
+                    if value_node is None or value_node.text is None:
+                        continue
+                    value = value_node.text
+                    if cell.attrib.get('t') == 's' and value.isdigit() and int(value) < len(shared_strings):
+                        value = shared_strings[int(value)]
+                    if value.strip():
+                        values.append(value.strip())
+            return '\n'.join(values)
+
+    return file_record.get('description') or file_record.get('name') or ''
 
 
 def _user_by_id(data: dict[str, Any], user_id: str | None) -> dict[str, Any]:
@@ -342,6 +393,14 @@ async def save_uploads(
         _create_share_notifications(data, file_record, user)
 
     data['files'] = created + data['files']
+    try:
+        from app.services import rag
+
+        for item in created:
+            rag.index_file(item, data)
+    except Exception:
+        # Upload should not fail only because the optional RAG indexer is not configured or temporarily unavailable.
+        pass
     _write_storage(data)
     return [KnowledgeFile(**_public_record(item)) for item in created]
 
@@ -380,6 +439,7 @@ def delete_file(file_id: str, user_id: str = 'user-intern') -> None:
         path.unlink()
 
     data['files'] = [item for item in data['files'] if item['id'] != file_id]
+    data['ragChunks'] = [chunk for chunk in data.get('ragChunks', []) if chunk.get('fileId') != file_id]
     _write_storage(data)
 
 

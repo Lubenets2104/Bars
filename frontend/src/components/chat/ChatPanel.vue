@@ -26,7 +26,7 @@ function toggleVoiceStub() {
           <p class="eyebrow">Текстовый канал</p>
           <h2>AI-чат</h2>
         </div>
-        <span class="soft-badge">RAG mock</span>
+        <span class="soft-badge">RAG</span>
       </div>
 
       <div class="messages-panel">

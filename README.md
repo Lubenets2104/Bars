@@ -24,6 +24,128 @@ http://localhost:8000
 http://localhost:8000/docs
 ```
 
+## Команды сборки и перезапуска
+
+Первый запуск backend:
+
+```powershell
+cd C:\Bars
+copy .env.example .env
+docker compose up --build
+```
+
+Пересобрать backend после изменения зависимостей или Dockerfile:
+
+```powershell
+docker compose build --no-cache backend
+docker compose up
+```
+
+Перезапустить backend после изменения `.env`:
+
+```powershell
+docker compose up --build
+```
+
+Скачать локальную embedding-модель заранее:
+
+```powershell
+docker compose exec backend uv run python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', device='cpu')"
+```
+
+Сборка frontend:
+
+```powershell
+cd C:\Bars\frontend
+npm install
+npm run build
+```
+
+Запуск frontend в dev-режиме:
+
+```powershell
+npm run dev
+```
+
+## Настройка AI через Freemodel
+
+Backend использует OpenAI-compatible API. Для Freemodel укажите в `.env`:
+
+```env
+OPENAI_COMPATIBLE_BASE_URL=https://api.freemodel.dev/v1
+OPENAI_COMPATIBLE_API_KEY=YOUR_API_KEY
+OPENAI_COMPATIBLE_CHAT_MODEL=MODEL_ID
+LOCAL_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+RAG_MIN_RELEVANCE_SCORE=0.4
+RAG_MIN_KEYWORD_OVERLAP=1
+```
+
+Получить список доступных моделей:
+
+```powershell
+curl.exe https://api.freemodel.dev/v1/models `
+  -H "Authorization: Bearer YOUR_API_KEY"
+```
+
+Если ключ не нужен:
+
+```powershell
+curl.exe https://api.freemodel.dev/v1/models
+```
+
+Проверить выбранную модель напрямую:
+
+```powershell
+curl.exe https://api.freemodel.dev/v1/chat/completions `
+  -H "Content-Type: application/json" `
+  -H "Authorization: Bearer YOUR_API_KEY" `
+  -d "{\"model\":\"MODEL_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"Привет. Ответь одним предложением.\"}]}"
+```
+
+После выбора модели перезапустите backend:
+
+```powershell
+docker compose up --build
+```
+
+Первый RAG-запрос может занять дольше обычного: backend скачивает локальную embedding-модель для поиска по документам. Чтобы скачать её заранее:
+
+```powershell
+docker compose exec backend uv run python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', device='cpu')"
+```
+
+Если локальная embedding-модель не запустится, backend останется рабочим и временно вернётся к поиску по метаданным. Для более строгой отсечки нерелевантных фрагментов увеличьте `RAG_MIN_RELEVANCE_SCORE`, например до `0.45`.
+
+## Как работает RAG
+
+RAG используется в эндпоинте `POST /api/chat`:
+
+1. Backend берёт только документы, доступные текущему пользователю.
+2. Текст документов режется на фрагменты.
+3. Для фрагментов строятся локальные embeddings через `sentence-transformers`.
+4. Вопрос пользователя тоже превращается в embedding.
+5. Backend выбирает фрагменты по cosine similarity.
+6. Дополнительно отбрасываются фрагменты без пересечения по ключевым словам вопроса.
+7. Если релевантного контекста нет, LLM не вызывается.
+8. Если контекст найден, он отправляется во внешнюю OpenAI-compatible LLM только для формулировки ответа.
+
+Основные настройки RAG в `.env`:
+
+```env
+LOCAL_EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+RAG_MIN_RELEVANCE_SCORE=0.4
+RAG_MIN_KEYWORD_OVERLAP=1
+```
+
+Если ассистент отвечает не по делу:
+
+- увеличьте `RAG_MIN_RELEVANCE_SCORE` до `0.45` или `0.5`;
+- проверьте, что `OPENAI_COMPATIBLE_BASE_URL` заканчивается на `/v1`;
+- перезапустите backend после изменения `.env`;
+- задавайте вопрос словами, которые реально встречаются в документе.
+
+После смены embedding-модели старые чанки будут переиндексированы при следующем обращении к чату или загрузке файла.
+
 ## Запуск frontend
 
 В новом PowerShell:
