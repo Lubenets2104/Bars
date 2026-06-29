@@ -1,0 +1,14 @@
+/docker-compose.override.yml
+/.env
+
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/**/*.tsbuildinfo
+frontend/src/**/*.js
+
+backend/.venv/
+backend/__pycache__/
+backend/storage/storage.json
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
