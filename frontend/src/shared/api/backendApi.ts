@@ -1,5 +1,5 @@
 import { apiConfig } from '@/shared/api/client'
-import type { AccessLevel, ChatMessage, Colleague, KnowledgeFile, KnowledgeFolder, UploadFileSettings, UserProfile } from '@/shared/types'
+import type { AccessLevel, ChatMessage, Colleague, FileScope, KnowledgeFile, KnowledgeFolder, NotificationItem, UploadFileSettings, UserProfile } from '@/shared/types'
 
 function apiPath(path: string, userId?: string) {
   const url = new URL(`${apiConfig.API_BASE_URL}${path}`)
@@ -68,7 +68,7 @@ export const backendApi = {
     return jsonRequest<KnowledgeFolder[]>('/folders', {}, userId)
   },
 
-  async createFolder(name: string, scope: 'common' | 'personal', userId: string): Promise<KnowledgeFolder> {
+  async createFolder(name: string, scope: FileScope, userId: string): Promise<KnowledgeFolder> {
     return jsonRequest<KnowledgeFolder>('/folders', {
       method: 'POST',
       body: JSON.stringify({ name, scope }),
@@ -92,7 +92,7 @@ export const backendApi = {
       access: item.access,
       sharedWith: item.sharedWith,
       sharedWithIds: item.sharedWithIds ?? [],
-      scope: 'personal',
+      scope: item.scope ?? (item.access === 'company' ? 'common' : 'personal'),
     }))))
 
     const response = await fetch(`${apiConfig.API_BASE_URL}/files/upload`, {
@@ -119,6 +119,32 @@ export const backendApi = {
       body: JSON.stringify({ access, sharedWith, sharedWithIds }),
     }, userId)
     return withAbsoluteLinks(file, userId)
+  },
+
+  async indexFile(fileId: string, userId: string): Promise<KnowledgeFile> {
+    const response = await jsonRequest<{ file: KnowledgeFile }>(`/rag/files/${fileId}/index`, {
+      method: 'POST',
+    }, userId)
+    return withAbsoluteLinks(response.file, userId)
+  },
+
+  async getChatHistory(userId: string): Promise<ChatMessage[]> {
+    const response = await jsonRequest<{ messages: ChatMessage[] }>('/chat/history', {}, userId)
+    return response.messages
+  },
+
+  async clearChatHistory(userId: string): Promise<void> {
+    await jsonRequest<void>('/chat/history', { method: 'DELETE' }, userId)
+  },
+
+
+
+  async getNotifications(userId: string): Promise<NotificationItem[]> {
+    return jsonRequest<NotificationItem[]>('/notifications', {}, userId)
+  },
+
+  async markNotificationRead(notificationId: string, userId: string): Promise<NotificationItem> {
+    return jsonRequest<NotificationItem>(`/notifications/${notificationId}/read`, { method: 'PATCH' }, userId)
   },
 
   async sendChat(message: string, userId: string): Promise<ChatMessage> {

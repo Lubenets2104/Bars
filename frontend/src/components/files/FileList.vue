@@ -10,17 +10,32 @@ const filesStore = useFilesStore()
 function viewerHref(fileId: string) {
   return router.resolve({ name: 'file-viewer', params: { id: fileId } }).href
 }
+
+function handleFileClick(fileId: string) {
+  if (filesStore.isSelectionMode) {
+    filesStore.toggleFileSelection(fileId)
+    return
+  }
+  filesStore.selectFile(fileId)
+}
 </script>
 
 <template>
-  <section class="file-list" :class="{ 'file-list--grid': filesStore.viewMode === 'grid' }">
+  <section
+    class="file-list"
+    :class="{
+      'file-list--grid': filesStore.viewMode === 'grid',
+      'file-list--selecting': filesStore.isSelectionMode,
+    }"
+  >
     <template v-if="filesStore.viewMode === 'list'">
       <div class="file-list__head">
+        <span v-if="filesStore.isSelectionMode" class="selection-head">✓</span>
         <span>Документ</span>
+        <span>Автор</span>
         <span>Формат</span>
         <span>Доступ</span>
         <span>Размер</span>
-        <span>Статус</span>
         <span>Дата</span>
       </div>
 
@@ -28,10 +43,19 @@ function viewerHref(fileId: string) {
         v-for="file in filesStore.filteredFiles"
         :key="file.id"
         class="file-row"
+        :class="{ 'file-row--selected': filesStore.selectedFileIds.includes(file.id) }"
         :href="viewerHref(file.id)"
-        :title="`${file.name}. Средний клик откроет файл в новой вкладке.`"
-        @click.prevent="filesStore.selectFile(file.id)"
+        :title="filesStore.isSelectionMode ? `${file.name}. Нажмите, чтобы выбрать файл.` : `${file.name}. Средний клик откроет файл в новой вкладке.`"
+        @click.prevent="handleFileClick(file.id)"
       >
+        <span v-if="filesStore.isSelectionMode" class="selection-cell" @click.stop>
+          <input
+            type="checkbox"
+            :checked="filesStore.selectedFileIds.includes(file.id)"
+            :aria-label="`Выбрать файл ${file.name}`"
+            @change="filesStore.toggleFileSelection(file.id)"
+          />
+        </span>
         <span class="file-name-cell">
           <span class="file-icon" :class="`file-icon--${file.kind}`">
             {{ detectFileType(file.name, file.mimeType).icon }}
@@ -40,6 +64,10 @@ function viewerHref(fileId: string) {
             <strong>{{ file.name }}</strong>
             <small>{{ file.description }}</small>
           </span>
+        </span>
+        <span class="file-author-cell">
+          <strong>{{ file.owner }}</strong>
+          <small>загрузил файл</small>
         </span>
         <span>
           {{ detectFileType(file.name, file.mimeType).label }}
@@ -51,11 +79,6 @@ function viewerHref(fileId: string) {
           </mark>
         </span>
         <span>{{ formatFileSize(file.size) }}</span>
-        <span>
-          <mark class="status-pill" :class="`status-pill--${file.status}`">
-            {{ statusLabel(file.status) }}
-          </mark>
-        </span>
         <span>{{ formatDate(file.uploadedAt) }}</span>
       </a>
     </template>
@@ -65,9 +88,10 @@ function viewerHref(fileId: string) {
         v-for="file in filesStore.filteredFiles"
         :key="file.id"
         class="file-card"
+        :class="{ 'file-card--selected': filesStore.selectedFileIds.includes(file.id) }"
         :href="viewerHref(file.id)"
-        :title="`${file.name}. Средний клик откроет файл в новой вкладке.`"
-        @click.prevent="filesStore.selectFile(file.id)"
+        :title="filesStore.isSelectionMode ? `${file.name}. Нажмите, чтобы выбрать файл.` : `${file.name}. Средний клик откроет файл в новой вкладке.`"
+        @click.prevent="handleFileClick(file.id)"
       >
         <span class="file-card__top">
           <span class="file-icon" :class="`file-icon--${file.kind}`">
@@ -79,6 +103,10 @@ function viewerHref(fileId: string) {
         </span>
         <strong>{{ file.name }}</strong>
         <small>{{ file.description }}</small>
+        <span class="file-card__meta file-card__author">
+          <span>Автор</span>
+          <strong>{{ file.owner }}</strong>
+        </span>
         <span class="file-card__meta">
           <span>{{ formatFileSize(file.size) }}</span>
           <span>{{ formatDate(file.uploadedAt) }}</span>
@@ -89,6 +117,15 @@ function viewerHref(fileId: string) {
           </mark>
           <span>{{ detectFileType(file.name, file.mimeType).label }}</span>
         </span>
+        <label v-if="filesStore.isSelectionMode" class="file-card__checkbox" @click.stop>
+          <input
+            type="checkbox"
+            :checked="filesStore.selectedFileIds.includes(file.id)"
+            :aria-label="`Выбрать файл ${file.name}`"
+            @change="filesStore.toggleFileSelection(file.id)"
+          />
+          <span>Выбрать</span>
+        </label>
       </a>
     </template>
 

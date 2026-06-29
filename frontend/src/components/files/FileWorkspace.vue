@@ -6,18 +6,24 @@ import FileUploadReviewModal from '@/components/files/FileUploadReviewModal.vue'
 import FileList from '@/components/files/FileList.vue'
 import FileDetailsDrawer from '@/components/files/FileDetailsDrawer.vue'
 import { useFilesStore } from '@/shared/stores/files.store'
+import { useAuthStore } from '@/shared/stores/auth.store'
 import { scopeLabel } from '@/shared/utils/format'
 import type { UploadFileSettings } from '@/shared/types'
 
 const filesStore = useFilesStore()
+const authStore = useAuthStore()
 const uploadInputRef = ref<HTMLInputElement | null>(null)
 const isUploading = ref(false)
 const pendingFiles = ref<File[]>([])
 const activeFolderName = computed(() => filesStore.activeFolder?.name ?? 'Все документы')
 const headingTitle = computed(() => `${scopeLabel(filesStore.activeScope)} · ${activeFolderName.value}`)
+const selectedCount = computed(() => filesStore.selectedFileIds.length)
+const isSuperAdmin = computed(() => authStore.user?.role === 'super_admin')
+const canUploadInCurrentScope = computed(() => filesStore.activeScope !== 'common' || isSuperAdmin.value)
+const uploadDisabledReason = computed(() => canUploadInCurrentScope.value ? '' : 'Общую базу знаний пополняет только главный администратор.')
 
 function openUploadReview(fileList: FileList | File[] | null) {
-  if (!fileList?.length) return
+  if (!canUploadInCurrentScope.value || !fileList?.length) return
   pendingFiles.value = Array.from(fileList)
   if (uploadInputRef.value) uploadInputRef.value.value = ''
 }
@@ -59,9 +65,16 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
             accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg"
             @change="openUploadReview(($event.target as HTMLInputElement).files)"
           />
-          <button class="primary-button toolbar-upload-button" :disabled="isUploading" @click="uploadInputRef?.click()">
+          <button class="primary-button toolbar-upload-button" :disabled="isUploading || !canUploadInCurrentScope" :title="uploadDisabledReason" @click="canUploadInCurrentScope && uploadInputRef?.click()">
             <span>＋</span>
             {{ isUploading ? 'Загрузка...' : 'Загрузить файл' }}
+          </button>
+          <button
+            class="secondary-button toolbar-select-button"
+            :class="{ 'toolbar-select-button--active': filesStore.isSelectionMode }"
+            @click="filesStore.setSelectionMode(!filesStore.isSelectionMode)"
+          >
+            {{ filesStore.isSelectionMode ? 'Отменить выбор' : 'Выбрать файлы' }}
           </button>
           <div class="view-toggle" aria-label="Режим отображения">
             <button
@@ -84,7 +97,29 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
         </div>
       </div>
 
-      <FileUploadZone @choose-files="uploadInputRef?.click()" @files-selected="openUploadReview" />
+      <FileUploadZone
+        v-if="canUploadInCurrentScope"
+        @choose-files="uploadInputRef?.click()"
+        @files-selected="openUploadReview"
+      />
+      <div v-else class="upload-locked-note">
+        <strong>Загрузка в общую базу ограничена.</strong>
+        <span>Корпоративные регламенты публикует только главный администратор. Вы можете загружать личные документы или делиться ими по списку.</span>
+      </div>
+
+      <div v-if="filesStore.isSelectionMode" class="bulk-actions-panel">
+        <div>
+          <strong>Выбрано: {{ selectedCount }}</strong>
+          <span>Можно применить действие сразу к нескольким документам.</span>
+        </div>
+        <div class="bulk-actions-panel__buttons">
+          <button class="secondary-button" @click="filesStore.selectAllFiltered()">Выбрать всё</button>
+          <button class="secondary-button" :disabled="!selectedCount" @click="filesStore.bulkUpdateAccess('private')">Только я</button>
+          <button v-if="isSuperAdmin" class="secondary-button" :disabled="!selectedCount" @click="filesStore.bulkUpdateAccess('company')">Компания</button>
+          <button class="danger-button" :disabled="!selectedCount" @click="filesStore.deleteSelectedFiles()">Удалить</button>
+        </div>
+      </div>
+
       <FileList />
     </section>
 

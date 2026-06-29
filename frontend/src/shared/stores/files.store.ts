@@ -71,7 +71,9 @@ function folderBelongsToScope(folder: KnowledgeFolder | undefined, scope: FileSc
 }
 
 function defaultFolderId(scope: FileScope) {
-  return scope === 'personal' ? 'my-docs' : 'kb-hr'
+  if (scope === 'personal') return 'my-docs'
+  if (scope === 'shared') return 'shared-inbox'
+  return 'kb-hr'
 }
 
 function dataUrlBytes(value?: string) {
@@ -90,6 +92,57 @@ function sanitizeStoredFile(file: KnowledgeFile): StoredLocalFile {
   }
 }
 
+
+const KEYBOARD_LAYOUT_TO_RU: Record<string, string> = {
+  q: 'й', w: 'ц', e: 'у', r: 'к', t: 'е', y: 'н', u: 'г', i: 'ш', o: 'щ', p: 'з', '[': 'х', ']': 'ъ',
+  a: 'ф', s: 'ы', d: 'в', f: 'а', g: 'п', h: 'р', j: 'о', k: 'л', l: 'д', ';': 'ж', "'": 'э',
+  z: 'я', x: 'ч', c: 'с', v: 'м', b: 'и', n: 'т', m: 'ь', ',': 'б', '.': 'ю', '`': 'ё',
+}
+
+const TRANSLIT_RULES: [string, string][] = [
+  ['shch', 'щ'], ['yo', 'ё'], ['zh', 'ж'], ['kh', 'х'], ['ts', 'ц'], ['ch', 'ч'], ['sh', 'ш'], ['yu', 'ю'], ['ya', 'я'], ['ye', 'е'],
+  ['a', 'а'], ['b', 'б'], ['v', 'в'], ['g', 'г'], ['d', 'д'], ['e', 'е'], ['z', 'з'], ['i', 'и'], ['j', 'й'], ['k', 'к'], ['l', 'л'],
+  ['m', 'м'], ['n', 'н'], ['o', 'о'], ['p', 'п'], ['r', 'р'], ['s', 'с'], ['t', 'т'], ['u', 'у'], ['f', 'ф'], ['h', 'х'], ['c', 'к'], ['y', 'ы'],
+]
+
+function normalizeSearchText(value = ''): string {
+  return value.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim()
+}
+
+function switchKeyboardLayoutToRu(value: string): string {
+  return value.toLowerCase().split('').map((char) => KEYBOARD_LAYOUT_TO_RU[char] ?? char).join('')
+}
+
+function transliterateToRu(value: string): string {
+  let result = value.toLowerCase()
+  for (const [latin, russian] of TRANSLIT_RULES) {
+    result = result.replaceAll(latin, russian)
+  }
+  return result
+}
+
+function queryVariants(query: string): string[] {
+  const normalized = normalizeSearchText(query)
+  return Array.from(new Set([
+    normalized,
+    normalizeSearchText(switchKeyboardLayoutToRu(normalized)),
+    normalizeSearchText(transliterateToRu(normalized)),
+  ].filter(Boolean)))
+}
+
+function fileSearchText(file: KnowledgeFile): string {
+  return normalizeSearchText([
+    file.name,
+    file.extension,
+    file.description,
+    file.textContent,
+    file.owner,
+    file.access,
+    file.sharedWith.join(' '),
+    file.tags?.join(' '),
+  ].filter(Boolean).join(' '))
+}
+
 export const useFilesStore = defineStore('files', {
   state: () => ({
     folders: [] as KnowledgeFolder[],
@@ -101,6 +154,8 @@ export const useFilesStore = defineStore('files', {
     searchQuery: '',
     viewMode: 'list' as FileViewMode,
     backendConnected: false,
+    isSelectionMode: false,
+    selectedFileIds: [] as string[],
   }),
 
   getters: {
@@ -132,15 +187,15 @@ export const useFilesStore = defineStore('files', {
 
       if (!query) return byFolder
 
+      const variants = queryVariants(query)
       return byFolder.filter((file) => {
-        return file.name.toLowerCase().includes(query)
-          || file.extension.toLowerCase().includes(query)
-          || file.description?.toLowerCase().includes(query)
-          || file.textContent?.toLowerCase().includes(query)
-          || file.tags?.some((tag) => tag.toLowerCase().includes(query))
-          || file.owner.toLowerCase().includes(query)
-          || file.sharedWith.some((person) => person.toLowerCase().includes(query))
+        const haystack = fileSearchText(file)
+        return variants.some((variant) => haystack.includes(variant))
       })
+    },
+
+    selectedFiles(state): KnowledgeFile[] {
+      return state.files.filter((file) => state.selectedFileIds.includes(file.id))
     },
 
     cacheLimitBytes() {
@@ -166,7 +221,7 @@ export const useFilesStore = defineStore('files', {
         ready: files.filter((file) => file.status === 'ready').length,
         processing: files.filter((file) => file.status === 'processing').length,
         personal: files.filter((file) => file.scope === 'personal').length,
-        shared: files.filter((file) => file.access === 'shared').length,
+        shared: files.filter((file) => file.scope === 'shared' || file.access === 'shared').length,
         errors: files.filter((file) => file.status === 'error').length,
       }
     },
@@ -200,10 +255,20 @@ export const useFilesStore = defineStore('files', {
       const localFiles = safeParse<KnowledgeFile[]>(localStorage.getItem(LOCAL_FILES_KEY), [])
       const permissionOverrides = safeParse<PermissionOverride[]>(localStorage.getItem(PERMISSION_OVERRIDES_KEY), [])
 
-      this.files = [...seedFiles, ...localFiles].map((file) => {
-        const override = permissionOverrides.find((item) => item.id === file.id)
-        return override ? { ...file, access: override.access, sharedWith: override.sharedWith } : file
-      })
+      const currentUserId = authStore.userId
+      const currentUserName = authStore.user?.name ?? ''
+      this.files = [...seedFiles, ...localFiles]
+        .map((file) => {
+          const override = permissionOverrides.find((item) => item.id === file.id)
+          return override ? { ...file, access: override.access, sharedWith: override.sharedWith } : file
+        })
+        .filter((file) => (
+          file.scope === 'common'
+          || file.access === 'company'
+          || file.ownerId === currentUserId
+          || file.sharedWithIds?.includes(currentUserId)
+          || file.sharedWith.includes(currentUserName)
+        ))
     },
 
     setActiveScope(scope: FileScope) {
@@ -227,6 +292,41 @@ export const useFilesStore = defineStore('files', {
 
     closePreview() {
       this.selectedFileId = null
+    },
+
+    resetSession() {
+      this.files = []
+      this.folders = []
+      this.colleagues = []
+      this.activeScope = 'common'
+      this.activeFolderId = 'all'
+      this.selectedFileId = null
+      this.searchQuery = ''
+      this.viewMode = 'list'
+      this.backendConnected = false
+      this.isSelectionMode = false
+      this.selectedFileIds = []
+    },
+
+    setSelectionMode(value: boolean) {
+      this.isSelectionMode = value
+      if (!value) this.selectedFileIds = []
+    },
+
+    toggleFileSelection(fileId: string) {
+      if (this.selectedFileIds.includes(fileId)) {
+        this.selectedFileIds = this.selectedFileIds.filter((id) => id !== fileId)
+        return
+      }
+      this.selectedFileIds = [...this.selectedFileIds, fileId]
+    },
+
+    selectAllFiltered() {
+      this.selectedFileIds = this.filteredFiles.map((file) => file.id)
+    },
+
+    clearSelection() {
+      this.selectedFileIds = []
     },
 
     async createFolder(name: string) {
@@ -392,36 +492,92 @@ export const useFilesStore = defineStore('files', {
       this.persistPermissionOverrides()
     },
 
-    markAsProcessing(fileId: string) {
-      const file = this.files.find((item) => item.id === fileId)
-      if (file) file.status = 'processing'
-      this.persistLocalFiles()
+    async deleteSelectedFiles() {
+      const ids = [...this.selectedFileIds]
+      for (const id of ids) {
+        await this.deleteFile(id)
+      }
+      this.selectedFileIds = []
+      this.isSelectionMode = false
     },
 
-    async updateAccess(fileId: string, access: AccessLevel) {
+    async indexFile(fileId: string) {
+      const authStore = useAuthStore()
       const file = this.files.find((item) => item.id === fileId)
       if (!file) return
-      const authStore = useAuthStore()
-      const sharedWith = access === 'shared' ? file.sharedWith : []
-      const sharedWithIds = access === 'shared' ? file.sharedWithIds ?? [] : []
+
+      file.status = 'processing'
 
       if (this.backendConnected && !fileId.startsWith('local-')) {
         try {
-          const updated = await backendApi.updateFilePermissions(fileId, access, sharedWith, sharedWithIds, authStore.userId)
+          const updated = await backendApi.indexFile(fileId, authStore.userId)
           this.files = this.files.map((item) => item.id === fileId ? updated : item)
+          return
+        } catch {
+          this.backendConnected = false
+          file.status = 'uploaded'
+          file.description = 'Индексирование через backend не удалось. Проверьте подключение API и попробуйте ещё раз.'
+        }
+      } else {
+        file.status = 'uploaded'
+        file.description = 'Для индексирования нужен запущенный backend.'
+      }
+
+      this.persistLocalFiles()
+    },
+
+    async savePermissions(fileId: string, access: AccessLevel, sharedWith: string[] = [], sharedWithIds: string[] = []) {
+      const file = this.files.find((item) => item.id === fileId)
+      if (!file) return
+      const authStore = useAuthStore()
+      const normalizedAccess: AccessLevel = access === 'shared' && !sharedWith.length && !sharedWithIds.length ? 'private' : access
+      const normalizedNames = normalizedAccess === 'shared' ? sharedWith : []
+      const normalizedIds = normalizedAccess === 'shared' ? sharedWithIds : []
+
+      if (this.backendConnected && !fileId.startsWith('local-')) {
+        try {
+          const updated = await backendApi.updateFilePermissions(fileId, normalizedAccess, normalizedNames, normalizedIds, authStore.userId)
+          this.files = this.files.map((item) => item.id === fileId ? updated : item)
+          if (this.selectedFileId === fileId) this.selectedFileId = updated.id
           return
         } catch {
           this.backendConnected = false
         }
       }
 
-      file.access = access
-      if (access !== 'shared') {
-        file.sharedWith = []
-        file.sharedWithIds = []
-      }
+      file.access = normalizedAccess
+      file.sharedWith = normalizedNames
+      file.sharedWithIds = normalizedIds
+      if (normalizedAccess === 'company') file.scope = authStore.user?.role === 'super_admin' ? 'common' : 'personal'
+      if (normalizedAccess !== 'company' && file.ownerId === authStore.userId) file.scope = 'personal'
       this.persistLocalFiles()
       this.persistPermissionOverrides()
+    },
+
+    async updateAccess(fileId: string, access: AccessLevel) {
+      const file = this.files.find((item) => item.id === fileId)
+      if (!file) return
+      await this.savePermissions(
+        fileId,
+        access,
+        access === 'shared' ? file.sharedWith : [],
+        access === 'shared' ? file.sharedWithIds ?? [] : [],
+      )
+    },
+
+    async bulkUpdateAccess(access: AccessLevel) {
+      const authStore = useAuthStore()
+      if (access === 'company' && authStore.user?.role !== 'super_admin') {
+        this.selectedFileIds = []
+        this.isSelectionMode = false
+        return
+      }
+      const ids = [...this.selectedFileIds]
+      for (const id of ids) {
+        await this.updateAccess(id, access)
+      }
+      this.selectedFileIds = []
+      this.isSelectionMode = false
     },
 
     async shareWithColleague(fileId: string, colleagueName: string) {

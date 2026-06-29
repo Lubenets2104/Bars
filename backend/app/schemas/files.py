@@ -3,7 +3,7 @@ from typing import Literal
 
 FileKind = Literal['pdf', 'word', 'excel', 'powerpoint', 'text', 'image', 'archive', 'unknown']
 FileStatus = Literal['uploaded', 'processing', 'ready', 'error']
-FileScope = Literal['common', 'personal']
+FileScope = Literal['common', 'personal', 'shared']
 AccessLevel = Literal['private', 'shared', 'company']
 
 

@@ -9,15 +9,16 @@ export type FileKind =
   | 'unknown'
 
 export type FileStatus = 'uploaded' | 'processing' | 'ready' | 'error'
-export type FileScope = 'common' | 'personal'
+export type FileScope = 'common' | 'personal' | 'shared'
 export type AccessLevel = 'private' | 'shared' | 'company'
 export type FileViewMode = 'list' | 'grid'
-export type FileStorageMode = 'seed' | 'cached' | 'session'
+export type FileStorageMode = 'seed' | 'cached' | 'session' | 'server'
 
 export type UploadFileSettings = {
   access: AccessLevel
   sharedWith: string[]
   sharedWithIds?: string[]
+  scope?: FileScope
 }
 
 export type KnowledgeFile = {
@@ -79,4 +80,18 @@ export type Colleague = {
   name: string
   role: string
   department: string
+}
+
+
+export type NotificationItem = {
+  id: string
+  userId: string
+  type: string
+  title: string
+  text: string
+  fileId?: string | null
+  folderId?: string | null
+  fileIds?: string[] | null
+  createdAt: string
+  isRead: boolean
 }

@@ -19,3 +19,7 @@ class ChatMessage(BaseModel):
 
 class ChatResponse(BaseModel):
     message: ChatMessage
+
+
+class ChatHistoryResponse(BaseModel):
+    messages: list[ChatMessage] = Field(default_factory=list)

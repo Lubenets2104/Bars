@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useFilesStore } from '@/shared/stores/files.store'
+import { useAuthStore } from '@/shared/stores/auth.store'
 import { detectFileType } from '@/shared/utils/fileTypes'
 import { formatFileSize } from '@/shared/utils/format'
 import type { AccessLevel, UploadFileSettings } from '@/shared/types'
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const filesStore = useFilesStore()
+const authStore = useAuthStore()
 
 type DraftAccess = UploadFileSettings & {
   selectedColleague: string
@@ -24,11 +26,17 @@ type DraftAccess = UploadFileSettings & {
 const localFiles = ref<File[]>([])
 const drafts = reactive<DraftAccess[]>([])
 
-const accessOptions: { value: AccessLevel; label: string; hint: string }[] = [
+const canPublishCompany = computed(() => authStore.user?.role === 'super_admin')
+const accessOptions = computed<{ value: AccessLevel; label: string; hint: string; disabled?: boolean }[]>(() => [
   { value: 'private', label: 'Только я', hint: 'Файл будет виден только владельцу.' },
-  { value: 'shared', label: 'По списку', hint: 'Файл увидят только выбранные коллеги. Позже backend сможет отправлять им уведомления.' },
-  { value: 'company', label: 'Компания', hint: 'Файл будет доступен всем сотрудникам компании.' },
-]
+  { value: 'shared', label: 'По списку', hint: 'Файл увидят только выбранные коллеги, им придёт уведомление.' },
+  {
+    value: 'company',
+    label: 'Компания',
+    hint: canPublishCompany.value ? 'Файл попадёт в общую базу знаний.' : 'Публикация в общей базе доступна только главному администратору.',
+    disabled: !canPublishCompany.value,
+  },
+])
 
 const totalSize = computed(() => localFiles.value.reduce((sum, file) => sum + file.size, 0))
 
@@ -52,9 +60,13 @@ watch(
 function updateAccess(index: number, access: AccessLevel) {
   const draft = drafts[index]
   if (!draft) return
+  if (access === 'company' && !canPublishCompany.value) return
 
   draft.access = access
-  if (access !== 'shared') draft.sharedWith = []
+  if (access !== 'shared') {
+    draft.sharedWith = []
+    draft.sharedWithIds = []
+  }
 }
 
 function addColleague(index: number) {
@@ -92,7 +104,17 @@ function confirmUpload() {
   emit(
     'confirm',
     localFiles.value,
-    drafts.map(({ access, sharedWith, sharedWithIds }) => ({ access, sharedWith, sharedWithIds })),
+    drafts.map(({ access, sharedWith, sharedWithIds }) => {
+      const normalizedAccess: AccessLevel = access === 'shared' && !sharedWith.length && !(sharedWithIds ?? []).length
+        ? 'private'
+        : access
+      return {
+        access: normalizedAccess,
+        sharedWith: normalizedAccess === 'shared' ? sharedWith : [],
+        sharedWithIds: normalizedAccess === 'shared' ? sharedWithIds : [],
+        scope: normalizedAccess === 'company' ? 'common' : 'personal',
+      }
+    }),
   )
 }
 </script>
@@ -116,6 +138,7 @@ function confirmUpload() {
         <span>{{ localFiles.length }} файл(ов)</span>
         <span>{{ formatFileSize(totalSize) }}</span>
         <span>Раздел: Личные файлы</span>
+        <span>Автор: {{ authStore.user?.name ?? 'Стажёр' }}</span>
       </div>
 
       <div class="upload-review-list">
@@ -143,7 +166,8 @@ function confirmUpload() {
               :key="option.value"
               class="upload-access-button"
               :class="{ 'upload-access-button--active': drafts[index]?.access === option.value }"
-              :disabled="isUploading"
+              :disabled="isUploading || option.disabled"
+              :title="option.hint"
               @click="updateAccess(index, option.value)"
             >
               <span>{{ option.label }}</span>
@@ -184,7 +208,7 @@ function confirmUpload() {
 
       <footer class="upload-review-modal__footer">
         <p class="muted-note">
-          Позже backend сможет отправлять уведомления сотрудникам, которым расшарили новый файл.
+          Если выбрать «По списку», получателям придёт уведомление. Если список пустой, файл останется личным.
         </p>
         <div>
           <button class="secondary-button" :disabled="isUploading" @click="emit('cancel')">Отмена</button>

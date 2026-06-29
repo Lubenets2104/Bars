@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, chat, files, folders, meta, notifications
+from app.routers import auth, chat, files, folders, meta, notifications, rag
 from app.services import file_storage
 
 app = FastAPI(title='Bars / OnboardAI Backend', version='0.2.0')
@@ -25,6 +25,7 @@ app.include_router(folders.router)
 app.include_router(notifications.router)
 app.include_router(chat.router)
 app.include_router(meta.router)
+app.include_router(rag.router)
 
 
 @app.on_event('startup')

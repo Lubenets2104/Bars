@@ -9,11 +9,44 @@ export const useChatStore = defineStore('chat', {
     messages: [] as ChatMessage[],
     isAnswering: false,
     backendConnected: false,
+    isHistoryLoading: false,
   }),
 
   actions: {
+    resetSession() {
+      this.messages = []
+      this.isAnswering = false
+      this.backendConnected = false
+      this.isHistoryLoading = false
+    },
+
     async loadInitialData() {
+      const authStore = useAuthStore()
+      this.isHistoryLoading = true
+
+      try {
+        this.messages = await backendApi.getChatHistory(authStore.userId)
+        this.backendConnected = true
+        return
+      } catch {
+        this.backendConnected = false
+      } finally {
+        this.isHistoryLoading = false
+      }
+
       this.messages = await mockApi.getMessages()
+    },
+
+    async clearHistory() {
+      const authStore = useAuthStore()
+      this.messages = []
+      if (!this.backendConnected) return
+
+      try {
+        await backendApi.clearChatHistory(authStore.userId)
+      } catch {
+        this.backendConnected = false
+      }
     },
 
     async sendMessage(text: string) {

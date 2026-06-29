@@ -1,21 +1,35 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/shared/stores/auth.store'
 import { useFilesStore } from '@/shared/stores/files.store'
 import { detectFileType } from '@/shared/utils/fileTypes'
 import { accessLabel, formatDate, formatFileSize, scopeLabel } from '@/shared/utils/format'
 import type { AccessLevel } from '@/shared/types'
 
 const router = useRouter()
+const authStore = useAuthStore()
 const filesStore = useFilesStore()
 const selectedColleague = ref('')
+const draftAccess = ref<AccessLevel>('private')
+const draftSharedWith = ref<string[]>([])
+const draftSharedWithIds = ref<string[]>([])
+const isSavingPermissions = ref(false)
 const file = computed(() => filesStore.selectedFile)
 const meta = computed(() => file.value ? detectFileType(file.value.name, file.value.mimeType) : null)
-const accessOptions: { value: AccessLevel; label: string; hint: string }[] = [
+const isSuperAdmin = computed(() => authStore.user?.role === 'super_admin')
+const canManageFile = computed(() => Boolean(file.value && (file.value.ownerId === authStore.userId || isSuperAdmin.value)))
+
+const accessOptions = computed<{ value: AccessLevel; label: string; hint: string; disabled?: boolean }[]>(() => [
   { value: 'private', label: 'Только я', hint: 'виден только владельцу' },
   { value: 'shared', label: 'По списку', hint: 'доступ конкретным коллегам' },
-  { value: 'company', label: 'Компания', hint: 'общий доступ для базы знаний' },
-]
+  {
+    value: 'company',
+    label: 'Компания',
+    hint: isSuperAdmin.value ? 'публикация в общей базе знаний' : 'доступно только главному администратору базы знаний',
+    disabled: !isSuperAdmin.value,
+  },
+])
 
 const canPreviewInApp = computed(() => {
   if (!file.value) return false
@@ -39,10 +53,37 @@ const downloadLabel = computed(() => {
   return ext && ext !== 'UNKNOWN' ? `Скачать ${ext}` : 'Скачать файл'
 })
 
+const indexButtonLabel = computed(() => {
+  if (!file.value) return 'Индексировать'
+  if (file.value.status === 'processing') return 'Индексируется...'
+  if (file.value.status === 'ready') return 'Переиндексировать'
+  return 'Индексировать'
+})
+
+const isIndexing = computed(() => file.value?.status === 'processing')
+const normalizedDraftAccess = computed<AccessLevel>(() => (
+  draftAccess.value === 'shared' && !draftSharedWithIds.value.length && !draftSharedWith.value.length
+    ? 'private'
+    : draftAccess.value
+))
+const hasPermissionChanges = computed(() => {
+  if (!file.value) return false
+  const currentIds = [...(file.value.sharedWithIds ?? [])].sort().join('|')
+  const draftIds = [...draftSharedWithIds.value].sort().join('|')
+  const currentNames = [...file.value.sharedWith].sort().join('|')
+  const draftNames = [...draftSharedWith.value].sort().join('|')
+  return normalizedDraftAccess.value !== file.value.access || currentIds !== draftIds || currentNames !== draftNames
+})
+
 watch(
   file,
   async (nextFile) => {
     selectedColleague.value = filesStore.colleagues[0]?.name ?? ''
+    if (nextFile) {
+      draftAccess.value = nextFile.access
+      draftSharedWith.value = [...nextFile.sharedWith]
+      draftSharedWithIds.value = [...(nextFile.sharedWithIds ?? [])]
+    }
     if (nextFile?.kind === 'text' && !nextFile.textContent) {
       await filesStore.ensureTextContent(nextFile.id)
     }
@@ -74,14 +115,41 @@ function printFile() {
   printWindow?.focus()
 }
 
-function updateAccess(access: AccessLevel) {
-  if (!file.value) return
-  filesStore.updateAccess(file.value.id, access)
+function updateDraftAccess(access: AccessLevel) {
+  if (!canManageFile.value) return
+  draftAccess.value = access
+  if (access !== 'shared') {
+    draftSharedWith.value = []
+    draftSharedWithIds.value = []
+  }
 }
 
 function addColleague() {
-  if (!file.value || !selectedColleague.value) return
-  filesStore.shareWithColleague(file.value.id, selectedColleague.value)
+  if (!canManageFile.value || !selectedColleague.value) return
+  const colleague = filesStore.colleagues.find((item) => item.name === selectedColleague.value)
+  draftAccess.value = 'shared'
+  if (!draftSharedWith.value.includes(selectedColleague.value)) draftSharedWith.value.push(selectedColleague.value)
+  if (colleague?.id && !draftSharedWithIds.value.includes(colleague.id)) draftSharedWithIds.value.push(colleague.id)
+}
+
+function removeDraftColleague(person: string) {
+  const colleague = filesStore.colleagues.find((item) => item.name === person)
+  draftSharedWith.value = draftSharedWith.value.filter((item) => item !== person)
+  if (colleague?.id) draftSharedWithIds.value = draftSharedWithIds.value.filter((id) => id !== colleague.id)
+}
+
+async function savePermissions() {
+  if (!file.value || !canManageFile.value || !hasPermissionChanges.value) return
+  isSavingPermissions.value = true
+  await filesStore.savePermissions(file.value.id, normalizedDraftAccess.value, draftSharedWith.value, draftSharedWithIds.value)
+  isSavingPermissions.value = false
+}
+
+function resetDraft() {
+  if (!file.value) return
+  draftAccess.value = file.value.access
+  draftSharedWith.value = [...file.value.sharedWith]
+  draftSharedWithIds.value = [...(file.value.sharedWithIds ?? [])]
 }
 </script>
 
@@ -148,13 +216,17 @@ function addColleague() {
         Для Word/Excel в прототипе показывается HTML-превью. Исходный файл доступен через «Скачать».
       </p>
 
+      <p v-if="file.status === 'uploaded'" class="preview-note preview-note--warning">
+        Файл сохранён, но ещё не готов к полноценному AI-поиску. Нажмите «Индексировать», когда модель подключена.
+      </p>
+
       <section class="details-grid">
         <div>
           <span>Раздел</span>
           <strong>{{ scopeLabel(file.scope) }}</strong>
         </div>
         <div>
-          <span>Владелец</span>
+          <span>Автор</span>
           <strong>{{ file.owner }}</strong>
         </div>
         <div>
@@ -186,23 +258,29 @@ function addColleague() {
           <button
             v-for="option in accessOptions"
             :key="option.value"
-            :class="{ 'access-option--active': file.access === option.value }"
-            @click="updateAccess(option.value)"
+            :class="{ 'access-option--active': draftAccess === option.value }"
+            :disabled="!canManageFile || option.disabled"
+            :title="option.hint"
+            @click="updateDraftAccess(option.value)"
           >
             <strong>{{ option.label }}</strong>
             <small>{{ option.hint }}</small>
           </button>
         </div>
 
-        <template v-if="file.access === 'company'">
+        <p v-if="!canManageFile" class="muted-note">
+          Вы можете читать этот документ, но права доступа редактирует только автор или суперадминистратор.
+        </p>
+
+        <template v-if="draftAccess === 'company'">
           <p class="muted-note">
-            Документ доступен всей компании, поэтому отдельный список коллег не требуется.
+            После сохранения документ попадёт в общую базу знаний и будет доступен всей компании.
           </p>
         </template>
 
-        <template v-else>
+        <template v-else-if="draftAccess === 'shared'">
           <div class="share-box-drawer">
-            <select v-model="selectedColleague">
+            <select v-model="selectedColleague" :disabled="!canManageFile">
               <option
                 v-for="colleague in filesStore.colleagues"
                 :key="colleague.id"
@@ -211,24 +289,41 @@ function addColleague() {
                 {{ colleague.name }} · {{ colleague.department }}
               </option>
             </select>
-            <button class="secondary-button" @click="addColleague">Поделиться</button>
+            <button class="secondary-button" :disabled="!canManageFile" @click="addColleague">Добавить</button>
           </div>
 
-          <div v-if="file.sharedWith.length" class="shared-list">
+          <div v-if="draftSharedWith.length" class="shared-list">
             <span
-              v-for="person in file.sharedWith"
+              v-for="person in draftSharedWith"
               :key="person"
             >
               {{ person }}
-              <button @click="filesStore.unshareWithColleague(file.id, person)">×</button>
+              <button :disabled="!canManageFile" @click="removeDraftColleague(person)">×</button>
             </span>
           </div>
-          <p v-else class="muted-note">Пока файл никому отдельно не расшарен.</p>
+          <p v-else class="muted-note">
+            Список пуст. Если сохранить в таком виде, документ останется личным.
+          </p>
         </template>
+
+        <template v-else>
+          <p class="muted-note">Документ останется личным и будет виден только автору.</p>
+        </template>
+
+        <div v-if="canManageFile" class="permissions-save-row">
+          <span v-if="hasPermissionChanges">Есть несохранённые изменения прав доступа.</span>
+          <span v-else>Права доступа сохранены.</span>
+          <div>
+            <button class="secondary-button" :disabled="!hasPermissionChanges || isSavingPermissions" @click="resetDraft">Отменить</button>
+            <button class="primary-button" :disabled="!hasPermissionChanges || isSavingPermissions" @click="savePermissions">
+              {{ isSavingPermissions ? 'Сохраняем...' : 'Сохранить' }}
+            </button>
+          </div>
+        </div>
       </section>
 
       <section class="drawer-actions">
-        <button class="primary-button" @click="filesStore.markAsProcessing(file.id)">Индексировать</button>
+        <button class="primary-button" :disabled="isIndexing" @click="filesStore.indexFile(file.id)">{{ indexButtonLabel }}</button>
         <button v-if="canPrint" class="secondary-button" @click="printFile">Печать</button>
         <a
           v-if="canDownload"
@@ -236,8 +331,8 @@ function addColleague() {
           :href="file.url"
           :download="file.name"
         >{{ downloadLabel }}</a>
-        <button class="secondary-button" @click="shareFile">Поделиться</button>
-        <button class="danger-button" @click="filesStore.deleteFile(file.id)">Удалить</button>
+        <button class="secondary-button" @click="shareFile">Скопировать ссылку</button>
+        <button v-if="canManageFile" class="danger-button" @click="filesStore.deleteFile(file.id)">Удалить</button>
       </section>
     </template>
   </aside>

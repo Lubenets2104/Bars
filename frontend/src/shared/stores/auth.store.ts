@@ -12,7 +12,7 @@ const fallbackUsers: UserProfile[] = [
     role: 'intern',
     roleLabel: 'Стажёр',
     department: 'Продуктовая команда',
-    position: 'Frontend Intern',
+    position: 'Фронтенд-стажёр',
   },
   {
     id: 'user-super-admin',

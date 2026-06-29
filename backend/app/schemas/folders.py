@@ -1,7 +1,7 @@
 from pydantic import BaseModel
 from typing import Literal
 
-FileScope = Literal['common', 'personal']
+FileScope = Literal['common', 'personal', 'shared']
 
 
 class KnowledgeFolder(BaseModel):

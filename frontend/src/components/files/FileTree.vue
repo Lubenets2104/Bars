@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useFilesStore } from '@/shared/stores/files.store'
+import { useAuthStore } from '@/shared/stores/auth.store'
 import type { FileScope } from '@/shared/types'
 
 const filesStore = useFilesStore()
+const authStore = useAuthStore()
 const scopeFolders = computed(() => filesStore.scopeFolders)
 const newFolderName = ref('')
 const isCreatingFolder = ref(false)
 const activeFolder = computed(() => filesStore.activeFolder)
-const canDeleteActiveFolder = computed(() => Boolean(activeFolder.value && !activeFolder.value.isSeed))
+const canCreateFolder = computed(() => filesStore.activeScope === 'personal' || (filesStore.activeScope === 'common' && authStore.user?.role === 'super_admin'))
+const canDeleteActiveFolder = computed(() => Boolean(activeFolder.value && !activeFolder.value.isSeed && filesStore.activeScope !== 'shared'))
 
 const scopes: { id: FileScope; label: string; hint: string }[] = [
   { id: 'common', label: 'Общая база', hint: 'регламенты компании' },
-  { id: 'personal', label: 'Личные файлы', hint: 'доступы можно менять' },
+  { id: 'personal', label: 'Личные файлы', hint: 'только ваши документы' },
+  { id: 'shared', label: 'Полученные', hint: 'документы от коллег' },
 ]
 
 function countFiles(folderId: string) {
@@ -69,10 +73,10 @@ function deleteActiveFolder() {
 
     <div class="tree-section-title tree-section-title--with-action">
       <span>Папки</span>
-      <button class="tree-mini-action" @click="isCreatingFolder = !isCreatingFolder">＋</button>
+      <button v-if="canCreateFolder" class="tree-mini-action" @click="isCreatingFolder = !isCreatingFolder">＋</button>
     </div>
 
-    <form v-if="isCreatingFolder" class="folder-create-form" @submit.prevent="createFolder">
+    <form v-if="isCreatingFolder && canCreateFolder" class="folder-create-form" @submit.prevent="createFolder">
       <input v-model="newFolderName" placeholder="Название папки" autofocus />
       <button class="primary-button" :disabled="!newFolderName.trim()">Создать</button>
     </form>
@@ -99,7 +103,7 @@ function deleteActiveFolder() {
 
     <div class="tree-access-note">
       <strong>Права доступа</strong>
-      <span>Личные файлы можно оставить приватными или поделиться с конкретными коллегами.</span>
+      <span>Личные файлы принадлежат автору. Полученные документы появляются в отдельном разделе, а общую базу пополняет главный администратор.</span>
     </div>
   </aside>
 </template>

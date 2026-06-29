@@ -8,5 +8,7 @@ class Notification(BaseModel):
     title: str
     text: str
     fileId: str | None = None
+    folderId: str | None = None
+    fileIds: list[str] | None = None
     createdAt: str
     isRead: bool = False

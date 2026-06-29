@@ -44,6 +44,7 @@ export function scopeLabel(scope: FileScope): string {
   const labels: Record<FileScope, string> = {
     common: 'Общая база',
     personal: 'Личные файлы',
+    shared: 'Полученные файлы',
   }
 
   return labels[scope]

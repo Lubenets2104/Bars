@@ -79,7 +79,7 @@ USERS: list[dict[str, Any]] = [
         'roleLabel': 'HR-администратор',
         'department': 'HR',
         'departmentId': 'dep-hr',
-        'position': 'HR Business Partner',
+        'position': 'HR-партнёр',
         'isActive': True,
     },
     {
@@ -123,7 +123,7 @@ USERS: list[dict[str, Any]] = [
         'roleLabel': 'Руководитель',
         'department': 'Продуктовая команда',
         'departmentId': 'dep-product',
-        'position': 'Team Lead',
+        'position': 'Руководитель команды',
         'isActive': True,
     },
     {
@@ -134,7 +134,7 @@ USERS: list[dict[str, Any]] = [
         'roleLabel': 'Стажёр',
         'department': 'Продуктовая команда',
         'departmentId': 'dep-product',
-        'position': 'Frontend Intern',
+        'position': 'Фронтенд-стажёр',
         'isActive': True,
     },
 ]
@@ -146,15 +146,17 @@ DEFAULT_FOLDERS: list[dict[str, Any]] = [
     {'id': 'kb-finance', 'name': 'Финансы', 'parentId': None, 'scope': 'common', 'ownerId': 'user-finance', 'isSeed': True},
     {'id': 'my-docs', 'name': 'Мои документы', 'parentId': None, 'scope': 'personal', 'ownerId': None, 'isSeed': True},
     {'id': 'my-notes', 'name': 'Заметки и черновики', 'parentId': None, 'scope': 'personal', 'ownerId': None, 'isSeed': True},
+    {'id': 'shared-inbox', 'name': 'Входящие от коллег', 'parentId': None, 'scope': 'shared', 'ownerId': None, 'isSeed': True},
 ]
 
 SCHEMA_DESCRIPTION: list[dict[str, str]] = [
     {'table': 'departments', 'purpose': 'Отделы компании: HR, IT, Legal, Finance, Product, Management.'},
     {'table': 'roles', 'purpose': 'Роли и наборы прав: super_admin, hr_admin, it_admin, manager, employee, intern.'},
     {'table': 'users', 'purpose': 'Демо-аккаунты сотрудников для входа без пароля на этапе MVP.'},
-    {'table': 'folders', 'purpose': 'Папки общей базы знаний и личного пространства сотрудника.'},
+    {'table': 'folders', 'purpose': 'Папки общей базы знаний, личного пространства и входящих документов от коллег.'},
     {'table': 'files', 'purpose': 'Метаданные документов. Оригиналы лежат на диске в storage/uploads.'},
     {'table': 'file_access', 'purpose': 'Логическая модель доступа: owner, private/shared/company, список пользователей.'},
     {'table': 'notifications', 'purpose': 'Уведомления сотрудникам о новых расшаренных документах.'},
     {'table': 'chat_messages', 'purpose': 'История вопросов к ассистенту и найденные источники.'},
+    {'table': 'document_chunks', 'purpose': 'Чанки документов и embeddings для RAG-поиска через pgvector.'},
 ]
