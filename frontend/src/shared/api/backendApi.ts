@@ -47,6 +47,19 @@ function withAbsoluteLinks(file: KnowledgeFile, userId?: string): KnowledgeFile 
   }
 }
 
+function makeAbsoluteApiUrl(value?: string | null) {
+  if (!value) return value
+  if (value.startsWith('http://') || value.startsWith('https://') || value.startsWith('blob:') || value.startsWith('data:')) return value
+  return `${apiConfig.API_BASE_URL.replace(/\/api$/, '')}${value}`
+}
+
+function withAbsoluteChatAudio(message: ChatMessage): ChatMessage {
+  return {
+    ...message,
+    audioUrl: makeAbsoluteApiUrl(message.audioUrl),
+  }
+}
+
 export const backendApi = {
   async health() {
     return jsonRequest<{ status: string }>('/health')
@@ -130,7 +143,7 @@ export const backendApi = {
 
   async getChatHistory(userId: string): Promise<ChatMessage[]> {
     const response = await jsonRequest<{ messages: ChatMessage[] }>('/chat/history', {}, userId)
-    return response.messages
+    return response.messages.map(withAbsoluteChatAudio)
   },
 
   async clearChatHistory(userId: string): Promise<void> {
@@ -152,7 +165,7 @@ export const backendApi = {
       method: 'POST',
       body: JSON.stringify({ message }),
     }, userId)
-    return response.message
+    return withAbsoluteChatAudio(response.message)
   },
 
   usersToColleagues(users: UserProfile[], currentUserId?: string): Colleague[] {

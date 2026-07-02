@@ -9,6 +9,15 @@ frontend/src/**/*.js
 
 backend/.venv/
 backend/__pycache__/
+backend/**/*.pyc
+backend/**/__pycache__/
 backend/storage/storage.json
+backend/storage/extracted_text/
+backend/storage/rag_index.json
+backend/storage/torch_hub/
+backend/storage/tts/
 backend/storage/uploads/*
 !backend/storage/uploads/.gitkeep
+
+scripts/**/__pycache__/
+scripts/**/*.pyc

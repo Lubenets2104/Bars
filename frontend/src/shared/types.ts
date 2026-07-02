@@ -61,6 +61,7 @@ export type ChatMessage = {
   text: string
   createdAt: string
   sources?: KnowledgeFile[]
+  audioUrl?: string | null
 }
 
 export type UserProfile = {

@@ -2,7 +2,12 @@ import { defineStore } from 'pinia'
 import { backendApi } from '@/shared/api/backendApi'
 import { mockApi } from '@/shared/api/mockApi'
 import { useAuthStore } from '@/shared/stores/auth.store'
+import { playSingletonAudio, stopAudio } from '@/shared/utils/audioPlayer'
 import type { ChatMessage } from '@/shared/types'
+
+function playAnswerAudio(message: ChatMessage) {
+  playSingletonAudio(message.audioUrl)
+}
 
 export const useChatStore = defineStore('chat', {
   state: () => ({
@@ -14,6 +19,7 @@ export const useChatStore = defineStore('chat', {
 
   actions: {
     resetSession() {
+      stopAudio()
       this.messages = []
       this.isAnswering = false
       this.backendConnected = false
@@ -66,6 +72,7 @@ export const useChatStore = defineStore('chat', {
       try {
         const answer = await backendApi.sendChat(trimmed, authStore.userId)
         this.messages.push(answer)
+        playAnswerAudio(answer)
         this.backendConnected = true
       } catch {
         this.backendConnected = false

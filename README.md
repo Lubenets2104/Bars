@@ -79,8 +79,11 @@ DELETE /api/folders/{folder_id}
 GET    /api/notifications
 PATCH  /api/notifications/{notification_id}/read
 
-POST   /api/chat
+POST   /api/chat                    (ответ включает audioUrl)
 GET    /api/meta/schema
+
+GET    /api/tts/status
+GET    /api/tts/{audio_id}.{ext}    (генерация/кэш аудио)
 
 GET    /api/rag/status
 POST   /api/rag/reindex
@@ -212,13 +215,12 @@ RAG_TOP_K=5
 
 ### Сверка с техническим заданием
 
-Сейчас закрыты ключевые пункты MVP: FastAPI backend, Vue frontend, PostgreSQL + pgvector, загрузка корпоративных документов, извлечение текста, чанкинг, embeddings, RAG-ответ по доступным документам, учёт прав доступа, история чата по пользователю, голосовой ввод на веб-странице и честный отказ по вопросам вне базы знаний.
+Сейчас закрыты ключевые пункты MVP: FastAPI backend, Vue frontend, PostgreSQL + pgvector, загрузка корпоративных документов, извлечение текста, чанкинг, embeddings, RAG-ответ по доступным документам, учёт прав доступа, история чата по пользователю, голосовой ввод на веб-странице, TTS-озвучка ответов ассистента и честный отказ по вопросам вне базы знаний.
 
 Остаётся как следующий слой после текущего MVP:
 
 - Telegram-бот на aiogram.
 - WebSocket-аудиопоток вместо браузерного STT.
-- TTS-ответ ассистента через Silero/ElevenLabs или другой голосовой движок.
 - Перенос JSON-хранилища на реальные PostgreSQL-таблицы и хранение embeddings в pgvector.
 - Полноценная авторизация: JWT/OAuth/SSO, роли из БД, аудит действий сотрудников.
 - Метрики качества RAG на наборе тест-кейсов и замер latency голосового сценария.
@@ -245,7 +247,14 @@ OPENAI_COMPATIBLE_API_KEY=
 OPENAI_COMPATIBLE_CHAT_MODEL=
 OPENAI_COMPATIBLE_HTTP_REFERER=http://localhost:5173
 OPENAI_COMPATIBLE_APP_TITLE=Bars OnboardAI
-OPENAI_COMPATIBLE_TIMEOUT=120
+OPENAI_COMPATIBLE_TIMEOUT=20.0
+OPENAI_TIMEOUT=20.0
+OPENAI_MAX_RETRIES=0
+
+RAG_FAST_MAX_CONTEXT_CHARS=1400
+RAG_FAST_MAX_OUTPUT_CHARS=180
+RAG_FAST_MAX_OUTPUT_TOKENS=45
+RAG_LLM_DEADLINE_SECONDS=0
 
 RAG_MIN_EMBEDDING_SCORE=0.30
 RAG_MIN_KEYWORD_SCORE=2.0
@@ -262,3 +271,62 @@ LOCAL_EMBEDDING_DIMS=768
 2. Если OpenAI chat недоступен, но задан `OPENAI_COMPATIBLE_*` — ответ формулирует совместимый endpoint.
 3. Если OpenAI embeddings недоступны — поиск по документам работает через локальный hash/keyword retrieval.
 4. Если контекст не найден — ассистент отвечает, что информации нет в доступной базе знаний, и не прикрепляет источники.
+
+## Обновление v7: TTS-ответ ассистента
+
+В этой версии добавлен синтез речи на backend: каждый ответ AI-ассистента сопровождается аудиофайлом, который автоматически воспроизводится в интерфейсе.
+
+### Поддерживаемые провайдеры
+
+| Провайдер | Тип | Формат | Язык |
+|---|---|---|---|
+| **Silero TTS** | Локальный (CPU, PyTorch) | WAV 16-bit, 24000 Гц | Русский |
+| **ElevenLabs** | Облачный API | MP3 44100 Гц | Русский |
+
+По умолчанию работает режим `auto`: если указан `ELEVENLABS_API_KEY`, используется ElevenLabs, иначе — локальный Silero.
+
+### Как это работает
+
+```
+ответ RAG → tts_service.audio_url(text) → хэш текста → /api/tts/{hash}.mp3
+                                                              ↓
+                                          синтез (ElevenLabs/Silero) → кэш в storage/tts/
+                                                              ↓
+                                               frontend auto-play + кнопка повтора
+```
+
+При запросе `/api/tts/{audio_id}.{ext}?text=...` backend проверяет хэш, при наличии кэша отдаёт готовый файл, иначе генерирует и сохраняет.
+
+### Конфигурация `.env`
+
+```env
+TTS_ENABLED=true
+TTS_PROVIDER=auto                        # auto | silero | elevenlabs
+TTS_MAX_CHARS=1200                       # макс. длина текста для синтеза
+TTS_TIMEOUT=30.0                         # таймаут генерации аудио
+TTS_SAMPLE_RATE=24000                    # частота дискретизации WAV
+TTS_PRELOAD_SYNC=false                   # загружать Silero модель синхронно при старте
+
+SILERO_TTS_SPEAKER=baya                 # голос Silero
+SILERO_TTS_LANGUAGE=ru
+SILERO_TTS_MODEL=v5_5_ru
+
+ELEVENLABS_API_KEY=                      # ключ ElevenLabs
+ELEVENLABS_VOICE_ID=cgSgspJ2msm6clMCkdW9
+ELEVENLABS_MODEL_ID=eleven_flash_v2_5
+ELEVENLABS_OUTPUT_FORMAT=mp3_44100_64
+ELEVENLABS_STREAMING=false               # обычный синтез без ранних пауз и обрывов
+ELEVENLABS_OPTIMIZE_STREAMING_LATENCY=0
+```
+
+### Голосовой режим RAG
+
+При `RAG_FAST_VOICE_MODE=true` ответ ассистента остается коротким, но backend больше не обрывает генерацию ранним дедлайном: приоритет отдан ответу от LLM, даже если он приходит с заметной задержкой.
+
+### Поведение на frontend
+
+Автовоспроизведение и ручной повтор работают через singleton-плеер: перед запуском нового ответа текущий `Audio` останавливается и сбрасывается, поэтому озвучка не наслаивается.
+
+### Статус TTS
+
+`GET /api/tts/status` возвращает: включён ли TTS, активный провайдер, готовность модели, голос, поддерживаемые форматы, размер кэша.
