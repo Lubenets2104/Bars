@@ -6,3 +6,8 @@ services:
       - ./backend/app:/backend/app
       - ./backend/alembic:/backend/alembic
       - ./backend/storage:/backend/storage
+  frontend:
+    build:
+      target: dev
+    volumes:
+      - ./frontend/src:/frontend/src

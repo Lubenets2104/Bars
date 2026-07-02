@@ -36,6 +36,19 @@ services:
       db:
         condition: service_healthy
 
+  frontend:
+    container_name: bars-frontend
+    build:
+      context: ./frontend
+      target: prod
+    environment:
+      VITE_API_BASE_URL: 'http://localhost:8000/api'
+      VITE_WS_VOICE_URL: 'ws://localhost:8000/ws/voice'
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+
   db:
     container_name: bars-db
     image: docker.io/pgvector/pgvector:pg18-trixie
