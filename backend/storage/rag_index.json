@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "embeddingModel": "local-hash:local-keyword-hash-ru-v1:768",
+  "chatModel": "local-fallback",
+  "documents": {},
+  "chunks": []
+}

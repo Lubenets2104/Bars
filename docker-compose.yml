@@ -1,0 +1,55 @@
+services:
+  backend:
+    container_name: bars-backend
+    build:
+      context: ./backend
+      target: prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: db
+      API_PUBLIC_BASE_URL: ${API_PUBLIC_BASE_URL:-http://localhost:8000}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-5-mini}
+      OPENAI_COMPATIBLE_BASE_URL: ${OPENAI_COMPATIBLE_BASE_URL:-}
+      OPENAI_COMPATIBLE_API_KEY: ${OPENAI_COMPATIBLE_API_KEY:-}
+      OPENAI_COMPATIBLE_CHAT_MODEL: ${OPENAI_COMPATIBLE_CHAT_MODEL:-}
+      OPENAI_COMPATIBLE_HTTP_REFERER: ${OPENAI_COMPATIBLE_HTTP_REFERER:-http://localhost:5173}
+      OPENAI_COMPATIBLE_APP_TITLE: ${OPENAI_COMPATIBLE_APP_TITLE:-Bars OnboardAI}
+      OPENAI_COMPATIBLE_TIMEOUT: ${OPENAI_COMPATIBLE_TIMEOUT:-120}
+      RAG_TOP_K: ${RAG_TOP_K:-5}
+      RAG_MAX_CONTEXT_CHARS: ${RAG_MAX_CONTEXT_CHARS:-11000}
+      RAG_MIN_EMBEDDING_SCORE: ${RAG_MIN_EMBEDDING_SCORE:-0.30}
+      RAG_MIN_KEYWORD_SCORE: ${RAG_MIN_KEYWORD_SCORE:-2.0}
+      RAG_MIN_KEYWORD_OVERLAP: ${RAG_MIN_KEYWORD_OVERLAP:-1}
+      RAG_STRICT_RETRIEVAL: ${RAG_STRICT_RETRIEVAL:-true}
+      RAG_LOCAL_EMBEDDINGS_ENABLED: ${RAG_LOCAL_EMBEDDINGS_ENABLED:-true}
+      LOCAL_EMBEDDING_MODEL: ${LOCAL_EMBEDDING_MODEL:-local-keyword-hash-ru-v1}
+      LOCAL_EMBEDDING_DIMS: ${LOCAL_EMBEDDING_DIMS:-768}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/storage:/backend/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    container_name: bars-db
+    image: docker.io/pgvector/pgvector:pg18-trixie
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-bars}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - bars-db-data:/var/lib/postgresql
+
+volumes:
+  bars-db-data:

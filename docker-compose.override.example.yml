@@ -1,0 +1,8 @@
+services:
+  backend:
+    build:
+      target: dev
+    volumes:
+      - ./backend/app:/backend/app
+      - ./backend/alembic:/backend/alembic
+      - ./backend/storage:/backend/storage
