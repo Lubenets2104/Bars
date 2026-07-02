@@ -175,7 +175,6 @@ export const backendApi = {
     const data = await response.json() as { message: ChatMessage }
     return data.message
   },
-
   usersToColleagues(users: UserProfile[], currentUserId?: string): Colleague[] {
     return users
       .filter((user) => user.id !== currentUserId)

@@ -70,7 +70,6 @@ export type DirectMessage = {
   text: string
   createdAt: string
 }
-
 export type UserProfile = {
   id: string
   name: string
@@ -88,6 +87,26 @@ export type Colleague = {
   name: string
   role: string
   department: string
+}
+
+export type ConversationParticipant = {
+  id: string
+  name: string
+}
+
+export type LastMessage = {
+  senderId: string
+  text: string
+  fileName?: string
+  timestamp: string
+}
+
+export type EmployeeConversation = {
+  id: string
+  participants: ConversationParticipant[]
+  lastMessage?: LastMessage
+  lastMessageAt: string
+  unreadCount?: number
 }
 
 

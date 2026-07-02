@@ -62,7 +62,7 @@ function getOtherParticipant(conversation: EmployeeConversation, currentUserId?:
             </span>
           </div>
           <p v-if="conversation.lastMessage" class="conversation-preview">
-            {{ conversation.lastMessage.senderId === conversation.participants[0] ? 'Вы: ' : '' }}
+            {{ conversation.lastMessage.senderId === conversation.participants[0].id ? 'Вы: ' : '' }}
             {{ conversation.lastMessage.fileName ? '📎 Файл' : conversation.lastMessage.text }}
           </p>
         </div>

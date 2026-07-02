@@ -160,4 +160,3 @@ SCHEMA_DESCRIPTION: list[dict[str, str]] = [
     {'table': 'chat_messages', 'purpose': 'История вопросов к ассистенту и найденные источники.'},
     {'table': 'document_chunks', 'purpose': 'Чанки документов и embeddings для RAG-поиска через pgvector.'},
 ]
-
