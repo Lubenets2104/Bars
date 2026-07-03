@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "embeddingModel": "local-hash:local-keyword-hash-ru-v1:768",
+  "chatModel": "local-fallback",
+  "documents": {
+    "file-df3eb422-c93c-4c51-8558-55174978114b": {
+      "fileId": "file-df3eb422-c93c-4c51-8558-55174978114b",
+      "fileName": "Политика_отпуска_2025.pdf",
+      "indexedAt": "2026-07-03T13:44:10.936614+00:00",
+      "chunkCount": 0,
+      "hasEmbeddings": false,
+      "embeddingModel": "local-hash:local-keyword-hash-ru-v1:768",
+      "embeddingProvider": "none",
+      "embeddingError": null,
+      "extractedTextPath": "extracted_text/file-df3eb422-c93c-4c51-8558-55174978114b.txt",
+      "textLength": 0
+    },
+    "file-24600cc0-ea97-42d4-819c-d45378ef6ac2": {
+      "fileId": "file-24600cc0-ea97-42d4-819c-d45378ef6ac2",
+      "fileName": "asd.pptx",
+      "indexedAt": "2026-07-03T13:45:52.716060+00:00",
+      "chunkCount": 0,
+      "hasEmbeddings": false,
+      "embeddingModel": "local-hash:local-keyword-hash-ru-v1:768",
+      "embeddingProvider": "none",
+      "embeddingError": null,
+      "extractedTextPath": "extracted_text/file-24600cc0-ea97-42d4-819c-d45378ef6ac2.txt",
+      "textLength": 0
+    }
+  },
+  "chunks": []
+}
