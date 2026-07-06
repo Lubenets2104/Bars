@@ -2,19 +2,29 @@
 const activePanel = defineModel<'chat' | 'files' | 'messages'>('activePanel', { required: true })
 
 const navItems = [
-  { id: 'chat', label: 'AI-чат', icon: '✦' },
-  { id: 'files', label: 'База знаний', icon: '▣' },
-  { id: 'messages', label: 'Сообщения', icon: '✉' },
+  { id: 'chat', label: 'Ассистент' },
+  { id: 'files', label: 'Документы' },
+  { id: 'messages', label: 'Сообщения' },
 ] as const
 </script>
 
 <template>
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand__logo">AI</div>
+      <div class="brand__logo" aria-hidden="true">
+        <!-- Розетка барса: разорванное кольцо вокруг точки -->
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none">
+          <g stroke="#d9a441" stroke-width="2" stroke-linecap="round">
+            <path d="M12 4a8 8 0 0 1 7.4 5" />
+            <path d="M19.8 13.5a8 8 0 0 1-11.3 5.7" />
+            <path d="M5 16.5a8 8 0 0 1 1.8-10.5" />
+          </g>
+          <circle cx="12" cy="12" r="2.2" fill="#d9a441" />
+        </svg>
+      </div>
       <div>
-        <strong>OnboardAI</strong>
-        <span>Corporate assistant</span>
+        <strong>Барс</strong>
+        <span>база знаний</span>
       </div>
     </div>
 
@@ -26,11 +36,21 @@ const navItems = [
         :class="{ 'nav-button--active': activePanel === item.id }"
         @click="activePanel = item.id"
       >
-        <span>{{ item.icon }}</span>
+        <svg v-if="item.id === 'chat'" class="nav-button__icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 4.5h13v9h-9l-4 3.5z" />
+        </svg>
+        <svg v-else-if="item.id === 'files'" class="nav-button__icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.5l1.8 2h6.7a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" />
+        </svg>
+        <svg v-else class="nav-button__icon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 3.5 3 8.5l5.5 3 3 5.5z" />
+          <path d="M17 3.5 8.5 11.5" />
+        </svg>
         {{ item.label }}
       </button>
     </nav>
 
+    <p class="sidebar__footer">внутренний контур компании</p>
   </aside>
 </template>
 
@@ -38,90 +58,109 @@ const navItems = [
 .sidebar {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 44px);
-  padding: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(18px);
-  box-shadow: var(--shadow);
+  min-height: 100vh;
+  padding: 22px 14px 18px;
+  border-right: 1px solid #171d20;
+  background: var(--ink-2);
+  color: #c4ccc8;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 30px;
+  margin: 0 8px 28px;
 }
 
 .brand__logo {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 16px;
-  color: white;
-  font-weight: 800;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #21272b;
+  border: 1px solid #343c41;
 }
 
-.brand span,
-.sidebar__hint {
-  color: var(--muted);
+.brand strong {
+  display: block;
+  color: #f2f4f1;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .brand span {
   display: block;
-  font-size: 12px;
+  color: #8b958f;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .sidebar__nav {
   display: grid;
-  gap: 10px;
+  gap: 2px;
 }
 
 .nav-button {
+  position: relative;
   width: 100%;
   border: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--text);
-  border-radius: 16px;
+  gap: 11px;
+  color: #aeb7b1;
+  border-radius: var(--radius-sm);
   background: transparent;
-  padding: 13px 14px;
+  padding: 11px 12px;
   text-align: left;
+  font-size: 14px;
 }
 
-.nav-button:hover,
-.nav-button--active {
-  background: rgba(81, 119, 255, 0.1);
-}
-
-.nav-button--active {
-  color: #294bd6;
-  font-weight: 700;
-}
-
-.sidebar__hint {
-  margin-top: auto;
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 14px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.7);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.hint-dot {
-  width: 9px;
-  height: 9px;
-  margin-top: 5px;
+.nav-button__icon {
   flex: 0 0 auto;
-  border-radius: 99px;
-  background: var(--accent-2);
+  opacity: 0.75;
+}
+
+.nav-button:hover {
+  color: #e8ebe7;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.nav-button--active {
+  color: #f2f4f1;
+  background: rgba(255, 255, 255, 0.07);
+  font-weight: 500;
+}
+
+.nav-button--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 2px;
+  background: #d9a441;
+}
+
+.nav-button--active .nav-button__icon {
+  opacity: 1;
+}
+
+.nav-button:focus-visible {
+  outline: 2px solid #d9a441;
+  outline-offset: 2px;
+}
+
+.sidebar__footer {
+  margin: auto 8px 0;
+  color: #6c766f;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
 }
 
 @media (max-width: 1024px) {

@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,7 +42,9 @@ async def send_message(
         answer = 'Напишите вопрос, и я попробую найти ответ в доступной вам базе знаний.'
         sources = []
     else:
-        answer, hits, metadata = rag_service.answer_question(text, userId)
+        # RAG-пайплайн делает блокирующие вызовы (диск, OpenAI SDK, httpx с таймаутом
+        # до 120 c) — уводим его в поток, чтобы не останавливать event loop.
+        answer, hits, metadata = await asyncio.to_thread(rag_service.answer_question, text, userId)
         source_ids: list[str] = []
         for hit in hits:
             if hit.file_id not in source_ids:

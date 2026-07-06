@@ -26,8 +26,21 @@ async function login() {
 <template>
   <div class="auth-overlay">
     <section class="auth-card auth-card--wide">
-      <div class="auth-card__badge">OnboardAI</div>
-      <h2>Вход в корпоративный ассистент</h2>
+      <div class="auth-brand">
+        <span class="auth-brand__logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <g stroke="#a9731f" stroke-width="2" stroke-linecap="round">
+              <path d="M12 4a8 8 0 0 1 7.4 5" />
+              <path d="M19.8 13.5a8 8 0 0 1-11.3 5.7" />
+              <path d="M5 16.5a8 8 0 0 1 1.8-10.5" />
+            </g>
+            <circle cx="12" cy="12" r="2.2" fill="#a9731f" />
+          </svg>
+        </span>
+        <span class="auth-brand__name">Барс</span>
+        <span class="auth-brand__hint">база знаний</span>
+      </div>
+      <h2>Вход в базу знаний</h2>
       <p>
         Для MVP доступны демо-аккаунты сотрудников из разных отделов. Так можно проверить личные файлы,
         общую базу знаний, шэринг и права доступа без полноценной авторизации.
@@ -72,15 +85,14 @@ async function login() {
   display: grid;
   place-items: center;
   background: rgba(18, 27, 38, 0.42);
-  backdrop-filter: blur(12px);
 }
 
 .auth-card {
   width: min(440px, calc(100vw - 40px));
   padding: 30px;
-  border-radius: 30px;
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 30px 90px rgba(18, 27, 38, 0.28);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .auth-card--wide {
@@ -100,14 +112,35 @@ async function login() {
   color: var(--muted);
 }
 
-.auth-card__badge {
-  display: inline-flex;
+.auth-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   margin-bottom: 18px;
-  padding: 8px 12px;
-  border-radius: 999px;
-  color: #294bd6;
-  background: var(--accent-soft);
-  font-weight: 800;
+}
+
+.auth-brand__logo {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--fill-soft);
+}
+
+.auth-brand__name {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.auth-brand__hint {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .auth-status {
@@ -120,7 +153,7 @@ async function login() {
   background: rgba(54, 179, 126, 0.12);
   color: #176a45;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .auth-status--offline {
@@ -138,7 +171,7 @@ async function login() {
 .account-card {
   appearance: none;
   border: 1px solid #dce3ef;
-  border-radius: 18px;
+  border-radius: 8px;
   background: #fff;
   padding: 14px;
   text-align: left;
@@ -151,12 +184,12 @@ async function login() {
 .account-card:hover {
   transform: translateY(-1px);
   border-color: #b9c7da;
-  box-shadow: 0 12px 32px rgba(30, 42, 66, .08);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .account-card--active {
-  border-color: #7c8cff;
-  box-shadow: 0 0 0 3px rgba(124, 140, 255, .14);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(46, 89, 74, .14);
 }
 
 .account-card strong {
@@ -165,7 +198,7 @@ async function login() {
 
 .account-card span {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: #3f4d64;
 }
 
@@ -179,8 +212,8 @@ async function login() {
   gap: 2px;
   margin: 8px 0 16px;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: #f5f7fb;
+  border-radius: 8px;
+  background: var(--fill-soft);
   border: 1px solid #e2e7f0;
 }
 
@@ -199,7 +232,7 @@ async function login() {
 @media (max-width: 640px) {
   .auth-card {
     padding: 20px;
-    border-radius: 20px;
+    border-radius: 10px;
   }
 
   .auth-card h2 {
@@ -210,10 +243,8 @@ async function login() {
     font-size: 13px;
   }
 
-  .auth-card__badge {
+  .auth-brand {
     margin-bottom: 14px;
-    padding: 6px 10px;
-    font-size: 12px;
   }
 
   .auth-status {
@@ -251,7 +282,7 @@ async function login() {
 @media (max-width: 380px) {
   .auth-card {
     padding: 16px;
-    border-radius: 16px;
+    border-radius: 8px;
   }
 
   .auth-card h2 {

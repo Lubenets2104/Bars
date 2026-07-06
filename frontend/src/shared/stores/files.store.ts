@@ -259,8 +259,13 @@ export const useFilesStore = defineStore('files', {
       const currentUserName = authStore.user?.name ?? ''
       this.files = [...seedFiles, ...localFiles]
         .map((file) => {
-          const override = permissionOverrides.find((item) => item.id === file.id)
-          return override ? { ...file, access: override.access, sharedWith: override.sharedWith } : file
+          // Демо-файлы из mockApi не привязаны к конкретному аккаунту (owner: «Стажёр»),
+          // поэтому личный раздел считал их чужими и прятал. Отдаём их текущему пользователю.
+          const owned = file.scope === 'personal' && !file.ownerId
+            ? { ...file, ownerId: currentUserId, owner: currentUserName || file.owner }
+            : file
+          const override = permissionOverrides.find((item) => item.id === owned.id)
+          return override ? { ...owned, access: override.access, sharedWith: override.sharedWith } : owned
         })
         .filter((file) => (
           file.scope === 'common'

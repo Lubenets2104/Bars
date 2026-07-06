@@ -33,7 +33,13 @@ function chooseFiles() {
     @dragleave.prevent="isDragging = false"
     @drop.prevent="onDrop"
   >
-    <div class="upload-zone__icon">⇣</div>
+    <div class="upload-zone__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 4v10" />
+        <path d="m8 10 4 4 4-4" />
+        <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
+      </svg>
+    </div>
     <div>
       <h3>Перетащите документы сюда</h3>
       <p>

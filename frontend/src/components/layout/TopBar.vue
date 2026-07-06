@@ -34,7 +34,8 @@ async function markRead(notification: NotificationItem) {
     const updated = await backendApi.markNotificationRead(notification.id, authStore.userId)
     notifications.value = notifications.value.map((item) => item.id === updated.id ? updated : item)
   } catch {
-    notification.isRead = true
+    // Сервер не подтвердил прочтение — оставляем уведомление непрочитанным,
+    // иначе счётчик разойдётся с реальным состоянием.
   }
 }
 
@@ -61,7 +62,8 @@ watch(() => filesStore.files.length, () => {
 <template>
   <header class="topbar">
     <div>
-      <h1>Корпоративный AI-ассистент</h1>
+      <p class="eyebrow">Барс</p>
+      <h1>Корпоративный ассистент</h1>
     </div>
 
     <div class="topbar__right">
@@ -75,8 +77,11 @@ watch(() => filesStore.files.length, () => {
       </div>
 
       <div class="notifications-menu">
-        <button class="notifications-button" @click="isNotificationsOpen = !isNotificationsOpen">
-          🔔
+        <button class="notifications-button" title="Уведомления" @click="isNotificationsOpen = !isNotificationsOpen">
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3.5-1.5 5-1.5 5h12s-1.5-1.5-1.5-5A4.5 4.5 0 0 0 10 3z" />
+            <path d="M8.5 15.5a1.6 1.6 0 0 0 3 0" />
+          </svg>
           <span v-if="unreadCount">{{ unreadCount }}</span>
         </button>
       <Teleport to="body">
@@ -119,17 +124,19 @@ watch(() => filesStore.files.length, () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 92px;
-  padding: 18px 22px;
-  border-radius: var(--radius-lg);
+  min-height: 64px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .eyebrow {
-  margin: 0 0 6px;
-  color: #617085;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  margin: 0 0 2px;
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -142,14 +149,16 @@ p {
 
 h1 {
   margin-bottom: 0;
-  font-size: 26px;
-  letter-spacing: -0.03em;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 h2 {
   margin-bottom: 0;
-  font-size: 22px;
-  letter-spacing: -0.02em;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 h3 {
@@ -167,10 +176,10 @@ h3 {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.78);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
 }
 
 .mini-stat {
@@ -178,7 +187,9 @@ h3 {
 }
 
 .mini-stat span {
-  font-weight: 800;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .avatar {
@@ -186,20 +197,20 @@ h3 {
   place-items: center;
   width: 38px;
   height: 38px;
-  border-radius: 14px;
-  color: #294bd6;
+  border-radius: 6px;
+  color: var(--accent);
   background: var(--accent-soft);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .logout-button {
   min-height: 42px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 8px;
   padding: 0 14px;
   color: #617085;
-  background: rgba(255,255,255,.78);
-  font-weight: 900;
+  background: #ffffff;
+  font-weight: 600;
 }
 
 .logout-button:hover {
@@ -216,12 +227,18 @@ h3 {
   position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(255,255,255,.82);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--muted);
   cursor: pointer;
+}
+
+.notifications-button:hover {
+  color: var(--text);
+  background: var(--fill-soft);
 }
 
 .notifications-button span {
@@ -234,9 +251,10 @@ h3 {
   place-items: center;
   border-radius: 999px;
   color: #fff;
-  background: var(--danger);
-  font-size: 11px;
-  font-weight: 900;
+  background: var(--amber);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .notifications-dropdown {
@@ -248,10 +266,10 @@ h3 {
   max-height: 420px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 10px;
   padding: 12px;
   background: #fff;
-  box-shadow: 0 22px 70px rgba(25, 36, 64, .16);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .notifications-dropdown header {
@@ -271,8 +289,8 @@ h3 {
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 8px;
-  background: #eef3f8;
+  border-radius: 6px;
+  background: var(--fill);
   color: var(--muted);
   font-size: 14px;
   cursor: pointer;
@@ -280,7 +298,7 @@ h3 {
 }
 
 .notifications-close:hover {
-  background: #e0e7f0;
+  background: #e2e6e1;
   color: var(--text);
 }
 
@@ -290,15 +308,15 @@ h3 {
   gap: 5px;
   margin-top: 8px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 8px;
   padding: 11px 12px;
   text-align: left;
-  background: #fbfcff;
+  background: var(--fill-soft);
 }
 
 .notification-item--unread {
-  border-color: rgba(81,119,255,.32);
-  background: linear-gradient(135deg, #fff, rgba(81,119,255,.08));
+  border-color: rgba(46, 89, 74, .32);
+  background: var(--accent-soft);
 }
 
 .notification-item span,
@@ -347,7 +365,7 @@ h3 {
 @media (max-width: 640px) {
   .topbar {
     padding: 10px 12px;
-    border-radius: 16px;
+    border-radius: 8px;
   }
 
   h1 {

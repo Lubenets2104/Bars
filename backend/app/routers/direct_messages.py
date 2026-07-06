@@ -1,10 +1,25 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
 from uuid import uuid4
 
 from app.db import get_db
 from app.models import DirectMessage
+
+
+def _iso_utc(dt: datetime) -> str:
+    # В базе метки времени хранятся в UTC, но могут приходить без tzinfo —
+    # без смещения фронтенд показывает UTC как локальное время.
+    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).isoformat()
+
+
+class SendMessageRequest(BaseModel):
+    text: str
+    to_user_id: str
+    from_user_id: str
 
 router = APIRouter(prefix='/api/direct-messages', tags=['direct-messages'])
 
@@ -31,12 +46,16 @@ async def get_history(
     result = await db.execute(stmt)
     messages = result.scalars().all()
     
-    # Mark as read
+    # Просматривает историю from_user_id, поэтому прочитанными помечаются
+    # входящие для него сообщения (адресованные from_user_id).
+    has_updates = False
     for msg in messages:
-        if msg.to_user_id == to_user_id and not msg.is_read:
+        if msg.to_user_id == from_user_id and not msg.is_read:
             msg.is_read = True
-    
-    await db.commit()
+            has_updates = True
+
+    if has_updates:
+        await db.commit()
     
     return {
         'messages': [
@@ -44,7 +63,7 @@ async def get_history(
                 'id': m.id,
                 'role': 'user' if m.from_user_id == from_user_id else 'assistant',
                 'text': m.text,
-                'createdAt': m.created_at.isoformat(),
+                'createdAt': _iso_utc(m.created_at),
             }
             for m in reversed(messages)
         ]
@@ -53,17 +72,15 @@ async def get_history(
 
 @router.post('/send')
 async def send_message(
-    text: str = Query(...),
-    to_user_id: str = Query(...),
-    from_user_id: str = Query(...),
+    payload: SendMessageRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """Отправить сообщение."""
     msg = DirectMessage(
         id=str(uuid4()),
-        from_user_id=from_user_id,
-        to_user_id=to_user_id,
-        text=text,
+        from_user_id=payload.from_user_id,
+        to_user_id=payload.to_user_id,
+        text=payload.text,
     )
     db.add(msg)
     await db.commit()
@@ -74,7 +91,7 @@ async def send_message(
             'id': msg.id,
             'role': 'user',
             'text': msg.text,
-            'createdAt': msg.created_at.isoformat(),
+            'createdAt': _iso_utc(msg.created_at),
         }
     }
 

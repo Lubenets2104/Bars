@@ -104,7 +104,7 @@ function getOtherParticipant(conversation: EmployeeConversation, currentUserId?:
 }
 
 .conversation-item:hover {
-  background: #f6f7fb;
+  background: var(--fill-soft);
 }
 
 .conversation-item--active {
@@ -115,7 +115,7 @@ function getOtherParticipant(conversation: EmployeeConversation, currentUserId?:
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  background: var(--ink-2);
   color: #fff;
   display: flex;
   align-items: center;

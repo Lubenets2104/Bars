@@ -89,7 +89,7 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
             @change="openUploadReview(($event.target as HTMLInputElement).files)"
           />
           <button class="primary-button toolbar-upload-button" :disabled="isUploading || !canUploadInCurrentScope" :title="uploadDisabledReason" @click="canUploadInCurrentScope && uploadInputRef?.click()">
-            <span>＋</span>
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             {{ isUploading ? 'Загрузка...' : 'Загрузить файл' }}
           </button>
           <button
@@ -114,7 +114,7 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
             </button>
           </div>
           <div class="search-box">
-            <span>⌕</span>
+            <span class="search-box__icon"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.5 13.5 3.5 3.5" /></svg></span>
             <input v-model="filesStore.searchQuery" placeholder="Поиск по файлам" />
           </div>
         </div>
@@ -190,7 +190,7 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
   margin: 18px 12px 8px;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -232,7 +232,7 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
   gap: 8px;
   min-width: 300px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   padding: 0 12px;
   background: #fff;
 }
@@ -261,22 +261,22 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
   align-items: center;
   padding: 5px;
   border: 1px solid var(--line);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.78);
+  border-radius: 8px;
+  background: #ffffff;
 }
 
 .view-toggle button {
   border: 0;
   min-height: 36px;
   padding: 0 14px;
-  border-radius: 13px;
+  border-radius: 6px;
   color: var(--muted);
   background: transparent;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .view-toggle__button--active {
-  color: #294bd6 !important;
+  color: var(--accent) !important;
   background: var(--accent-soft) !important;
 }
 
@@ -295,9 +295,9 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
   gap: 14px;
   margin-bottom: 12px;
   padding: 13px 14px;
-  border: 1px solid rgba(81, 119, 255, .24);
-  border-radius: 20px;
-  background: linear-gradient(135deg, rgba(81,119,255,.08), rgba(88,196,184,.08));
+  border: 1px solid rgba(46, 89, 74, .24);
+  border-radius: 10px;
+  background: var(--accent-soft);
 }
 
 .bulk-actions-panel strong,
@@ -324,8 +324,8 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
   gap: 6px;
   padding: 18px 20px;
   border: 1px dashed rgba(127, 143, 172, 0.55);
-  border-radius: 20px;
-  background: rgba(248, 250, 252, 0.82);
+  border-radius: 10px;
+  background: var(--fill-soft);
   color: #475569;
   margin-bottom: 18px;
 }
@@ -348,7 +348,7 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
   gap: 4px;
   padding: 10px 8px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   background: #fff;
   color: var(--muted);
   font-size: 12px;
@@ -358,14 +358,14 @@ async function confirmUpload(files: File[], settings: UploadFileSettings[]) {
 }
 
 .mobile-scope-nav__item--active {
-  border-color: rgba(81, 119, 255, 0.32);
+  border-color: rgba(46, 89, 74, 0.32);
   background: var(--accent-soft);
-  color: #294bd6;
+  color: var(--accent);
 }
 
 .mobile-scope-nav__count {
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 600;
   opacity: 0.7;
 }
 

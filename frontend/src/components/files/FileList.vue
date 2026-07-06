@@ -149,23 +149,30 @@ function handleFileClick(fileId: string) {
 .file-list__head,
 .file-row {
   display: grid;
-  grid-template-columns: minmax(280px, 1.6fr) 1fr 110px 130px 120px;
+  grid-template-columns: minmax(220px, 1.5fr) 130px 100px 110px 70px 105px;
   gap: 12px;
   align-items: center;
+}
+
+.file-list--selecting .file-list__head,
+.file-list--selecting .file-row {
+  grid-template-columns: 34px minmax(200px, 1.5fr) 120px 95px 105px 70px 105px;
 }
 
 .file-list__head {
   padding: 0 14px 6px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .file-row {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 8px;
   padding: 13px 14px;
   background: #fff;
   text-align: left;
@@ -176,13 +183,17 @@ function handleFileClick(fileId: string) {
 
 .file-row:hover {
   transform: translateY(-1px);
-  box-shadow: 0 14px 30px rgba(31, 41, 51, 0.08);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .file-name-cell {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+.file-name-cell > span:last-child {
   min-width: 0;
 }
 
@@ -197,21 +208,22 @@ function handleFileClick(fileId: string) {
 .file-icon {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   flex: 0 0 auto;
-  border-radius: 15px;
-  color: #294bd6;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
   background: var(--accent-soft);
-  font-size: 11px;
-  font-weight: 900;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .file-icon--word { color: #315fbd; background: #e9f0ff; }
 .file-icon--excel { color: #2f7d5b; background: #e8f5ef; }
 .file-icon--powerpoint { color: #b3633e; background: #fff0e9; }
 .file-icon--pdf { color: #b33f48; background: #fff0f1; }
-.file-icon--text { color: #5f6978; background: #eef3f8; }
+.file-icon--text { color: #5f6978; background: var(--fill); }
 .file-icon--unknown { color: #7d6b2c; background: #fff7d7; }
 
 .file-author-cell strong,
@@ -238,28 +250,30 @@ function handleFileClick(fileId: string) {
   align-items: center;
   width: fit-content;
   border: 0;
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 800;
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
-.access-chip--private { color: #7d6b2c; background: #fff7d7; }
-.access-chip--shared { color: #294bd6; background: var(--accent-soft); }
-.access-chip--company { color: #2f7d5b; background: #e8f5ef; }
+.access-chip--private { color: var(--warning); background: var(--amber-soft); }
+.access-chip--shared { color: var(--accent); background: var(--accent-soft); }
+.access-chip--company { color: var(--success); background: #e6efe9; }
 
 .status-pill {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 800;
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
 }
 
-.status-pill--ready { color: var(--success); background: #e8f5ef; }
-.status-pill--processing { color: #294bd6; background: var(--accent-soft); }
-.status-pill--uploaded { color: #5f6978; background: #eef3f8; }
+.status-pill--ready { color: var(--success); background: #e6efe9; }
+.status-pill--processing { color: var(--accent); background: var(--accent-soft); }
+.status-pill--uploaded { color: #5f6978; background: var(--fill); }
 .status-pill--error { color: var(--danger); background: #fff0f1; }
 
 .warning-text {
@@ -281,9 +295,9 @@ function handleFileClick(fileId: string) {
 }
 
 .file-row--selected {
-  border-color: rgba(81, 119, 255, .46) !important;
-  background: linear-gradient(135deg, #fff, rgba(81,119,255,.09)) !important;
-  box-shadow: 0 14px 34px rgba(81,119,255,.12);
+  border-color: rgba(46, 89, 74, .46) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .file-list--grid {
@@ -299,7 +313,7 @@ function handleFileClick(fileId: string) {
   flex-direction: column;
   gap: 12px;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 10px;
   padding: 16px;
   background: #fff;
   text-align: left;
@@ -310,7 +324,7 @@ function handleFileClick(fileId: string) {
 
 .file-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 18px 38px rgba(31, 41, 51, 0.09);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .file-card > strong {
@@ -357,23 +371,23 @@ function handleFileClick(fileId: string) {
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 8px 12px;
-  color: #294bd6;
+  color: var(--accent);
   background: var(--accent-soft);
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .file-card--selected {
-  border-color: rgba(81, 119, 255, .46) !important;
-  background: linear-gradient(135deg, #fff, rgba(81,119,255,.09)) !important;
-  box-shadow: 0 14px 34px rgba(81,119,255,.12);
+  border-color: rgba(46, 89, 74, .46) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .empty-state {
   padding: 50px;
   border: 1px dashed var(--line);
-  border-radius: 22px;
+  border-radius: 10px;
   text-align: center;
 }
 
@@ -407,12 +421,10 @@ function handleFileClick(fileId: string) {
   .file-list__head > *:nth-child(3),
   .file-list__head > *:nth-child(4),
   .file-list__head > *:nth-child(5),
-  .file-list__head > *:nth-child(6),
   .file-row > *:nth-child(2),
   .file-row > *:nth-child(3),
   .file-row > *:nth-child(4),
-  .file-row > *:nth-child(5),
-  .file-row > *:nth-child(6) {
+  .file-row > *:nth-child(5) {
     display: none;
   }
 
@@ -436,7 +448,7 @@ function handleFileClick(fileId: string) {
 
   .empty-state {
     padding: 30px;
-    border-radius: 16px;
+    border-radius: 8px;
   }
 
   .empty-state h3 {
@@ -452,7 +464,7 @@ function handleFileClick(fileId: string) {
   }
 
   .file-card {
-    border-radius: 16px;
+    border-radius: 8px;
     padding: 12px;
   }
 

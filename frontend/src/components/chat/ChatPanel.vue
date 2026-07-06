@@ -153,10 +153,10 @@ onBeforeUnmount(() => {
     <section class="chat-main">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">История сохраняется для выбранного сотрудника</p>
-          <h2>AI-чат</h2>
+          <p class="eyebrow">отвечает по документам, доступным вам</p>
+          <h2>Ассистент</h2>
         </div>
-        <span class="soft-badge">RAG + LLM</span>
+        <span class="soft-badge">поиск по базе знаний</span>
       </div>
 
       <div class="messages-panel">
@@ -183,7 +183,11 @@ onBeforeUnmount(() => {
           @click="toggleVoiceInput"
           :title="voiceButtonTitle"
         >
-          🎙
+          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="7.5" y="2.5" width="5" height="9" rx="2.5" />
+            <path d="M4.5 9.5a5.5 5.5 0 0 0 11 0" />
+            <path d="M10 15v2.5" />
+          </svg>
         </button>
         <button class="primary-button" type="submit" :disabled="chatStore.isAnswering">Отправить</button>
       </form>
@@ -192,13 +196,13 @@ onBeforeUnmount(() => {
     </section>
 
     <aside class="chat-side-card">
-      <h3>Возможности чата</h3>
+      <h3>Как это работает</h3>
       <ul class="clean-list">
-        <li><span>История</span> отдельно для каждого сотрудника</li>
-        <li><span>RAG</span> поиск по доступным документам</li>
-        <li><span>Sources</span> ссылки на документы</li>
-        <li><span>Voice</span> голосовой ввод через браузер</li>
-        <li><span>Privacy</span> учитываются права доступа</li>
+        <li><span>Ответы</span> только по документам базы знаний</li>
+        <li><span>Источники</span> под каждым ответом — ссылки на файлы</li>
+        <li><span>Доступ</span> ассистент видит лишь то, что доступно вам</li>
+        <li><span>Голос</span> вопрос можно надиктовать с микрофона</li>
+        <li><span>История</span> хранится отдельно для каждого сотрудника</li>
       </ul>
       <button class="secondary-button chat-clear-button" type="button" @click="clearHistory">Очистить мою историю</button>
     </aside>
@@ -243,14 +247,23 @@ onBeforeUnmount(() => {
 }
 
 .voice-button {
-  border: 0;
-  border-radius: 16px;
-  background: #eef3f8;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.voice-button:hover {
+  color: var(--text);
+  background: var(--fill-soft);
 }
 
 .voice-button--active {
-  color: white;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .typing-row {
@@ -258,8 +271,8 @@ onBeforeUnmount(() => {
   gap: 6px;
   width: fit-content;
   padding: 14px 16px;
-  border-radius: 18px;
-  background: #eef3f8;
+  border-radius: 8px;
+  background: var(--fill);
 }
 
 .typing-row span {
@@ -289,7 +302,12 @@ onBeforeUnmount(() => {
 
 .clean-list span {
   color: var(--text);
-  font-weight: 800;
+  font-weight: 500;
+}
+
+.clean-list li {
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .chat-clear-button {
@@ -305,15 +323,15 @@ onBeforeUnmount(() => {
 
 .voice-note--error {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .history-loader {
   width: fit-content;
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: 6px;
   color: var(--muted);
-  background: #eef3f8;
+  background: var(--fill);
   font-size: 13px;
 }
 
@@ -358,20 +376,20 @@ onBeforeUnmount(() => {
     padding: 10px 12px;
     grid-template-columns: minmax(0, 1fr) 40px auto;
     gap: 8px;
-    border-radius: 16px;
+    border-radius: 8px;
   }
 
   .chat-input input {
     min-height: 42px;
     padding: 0 12px;
-    border-radius: 12px;
+    border-radius: 6px;
     font-size: 16px;
   }
 
   .voice-button,
   .chat-input .primary-button {
     min-height: 42px;
-    border-radius: 12px;
+    border-radius: 6px;
   }
 
   .voice-button {
@@ -386,7 +404,7 @@ onBeforeUnmount(() => {
 
   .typing-row {
     padding: 10px 12px;
-    border-radius: 14px;
+    border-radius: 6px;
   }
 
   .voice-note {

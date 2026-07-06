@@ -66,14 +66,14 @@ function deleteActiveFolder() {
       :class="{ 'tree-root--active': filesStore.activeFolderId === 'all' }"
       @click="filesStore.setActiveFolder('all')"
     >
-      <span>⌂</span>
+      <span class="folder-icon"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 7-6 7 6v8h-5v-5H8v5H3z" /></svg></span>
       Все в разделе
       <strong>{{ filesStore.scopedFiles.length }}</strong>
     </button>
 
     <div class="tree-section-title tree-section-title--with-action">
       <span>Папки</span>
-      <button v-if="canCreateFolder" class="tree-mini-action" @click="isCreatingFolder = !isCreatingFolder">＋</button>
+      <button v-if="canCreateFolder" class="tree-mini-action" title="Создать папку" @click="isCreatingFolder = !isCreatingFolder"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
     </div>
 
     <form v-if="isCreatingFolder && canCreateFolder" class="folder-create-form" @submit.prevent="createFolder">
@@ -88,7 +88,7 @@ function deleteActiveFolder() {
       :class="{ 'tree-item--active': filesStore.activeFolderId === folder.id }"
       @click="filesStore.setActiveFolder(folder.id)"
     >
-      <span class="folder-icon">▰</span>
+      <span class="folder-icon"><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.5l1.8 2h6.7a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z" /></svg></span>
       <span>{{ folder.name }}</span>
       <strong>{{ countFiles(folder.id) }}</strong>
     </button>

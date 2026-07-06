@@ -166,14 +166,11 @@ export const backendApi = {
   },
 
   async sendDirectMessage(text: string, toUserId: string, fromUserId: string): Promise<ChatMessage> {
-    const url = new URL(`${apiConfig.API_BASE_URL}/direct-messages/send`)
-    url.searchParams.set('text', text)
-    url.searchParams.set('to_user_id', toUserId)
-    url.searchParams.set('from_user_id', fromUserId)
-    const response = await fetch(url.toString(), { method: 'POST' })
-    if (!response.ok) throw new Error(`API error ${response.status}`)
-    const data = await response.json() as { message: ChatMessage }
-    return data.message
+    const response = await jsonRequest<{ message: ChatMessage }>('/direct-messages/send', {
+      method: 'POST',
+      body: JSON.stringify({ text, to_user_id: toUserId, from_user_id: fromUserId }),
+    })
+    return response.message
   },
 
   async getRagStatus(): Promise<{

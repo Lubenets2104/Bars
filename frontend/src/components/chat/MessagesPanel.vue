@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import MessageBubble from '@/components/chat/MessageBubble.vue'
-import type { Colleague, DirectMessage } from '@/shared/types'
+import type { Colleague, DirectMessage, UploadFileSettings } from '@/shared/types'
 import { backendApi } from '@/shared/api/backendApi'
+import { mockApi } from '@/shared/api/mockApi'
 import { useAuthStore } from '@/shared/stores/auth.store'
+import { useFilesStore } from '@/shared/stores/files.store'
 
 const authStore = useAuthStore()
+const filesStore = useFilesStore()
 const selectedEmployee = ref<Colleague | null>(null)
 const messageText = ref('')
 const messages = ref<DirectMessage[]>([])
@@ -13,6 +16,9 @@ const isSending = ref(false)
 const colleagues = ref<Colleague[]>([])
 const isLoading = ref(false)
 const searchQuery = ref('')
+const attachInputRef = ref<HTMLInputElement | null>(null)
+const isAttaching = ref(false)
+const attachError = ref('')
 const pinnedIds = ref<string[]>([])
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -83,27 +89,47 @@ async function loadColleagues() {
         department: u.department,
       }))
   } catch {
-    // Fallback to empty
+    // Backend недоступен — показываем демо-список коллег, как в остальных разделах.
+    try {
+      colleagues.value = await mockApi.getColleagues()
+    } catch {
+      colleagues.value = []
+    }
   }
 }
 
-async function loadMessages(employeeId: string) {
-  isLoading.value = true
+async function loadMessages(employeeId: string, options: { silent?: boolean } = {}) {
+  const { silent = false } = options
+  // Пока уходит сообщение, фоновое обновление может затереть оптимистичную
+  // строку и ответ сервера потеряется до следующего опроса.
+  if (silent && isSending.value) return
+  if (!silent) isLoading.value = true
+
   try {
     const chatMessages = await backendApi.getDirectMessages(employeeId, authStore.userId)
-    messages.value = chatMessages.map((m) => ({
+    if (selectedEmployee.value?.id !== employeeId) return
+    const next = chatMessages.map((m) => ({
       id: m.id,
       employeeId,
       senderId: m.role === 'user' ? authStore.userId : employeeId,
       text: m.text,
       createdAt: m.createdAt,
     }))
-    await nextTick()
-    scrollToEnd()
+
+    const changed = next.length !== messages.value.length
+      || next.some((m, i) => m.id !== messages.value[i]?.id)
+    if (!changed && silent) return
+
+    const shouldStickToEnd = !silent || isNearBottom()
+    messages.value = next
+    if (shouldStickToEnd) {
+      await nextTick()
+      scrollToEnd()
+    }
   } catch {
-    messages.value = []
+    if (!silent) messages.value = []
   } finally {
-    isLoading.value = false
+    if (!silent) isLoading.value = false
   }
 }
 
@@ -153,44 +179,84 @@ async function sendMessage() {
   }
 }
 
+async function attachFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  const employee = selectedEmployee.value
+  if (!files.length || !employee || isAttaching.value) return
+
+  isAttaching.value = true
+  attachError.value = ''
+
+  try {
+    // Файл загружается в личный раздел отправителя с доступом «по списку»,
+    // поэтому у собеседника он появляется в «Полученных».
+    const settings: UploadFileSettings[] = files.map(() => ({
+      access: 'shared',
+      sharedWith: [employee.name],
+      sharedWithIds: [employee.id],
+      scope: 'personal',
+    }))
+    await backendApi.uploadFiles(files, settings, authStore.userId)
+
+    for (const file of files) {
+      const sent = await backendApi.sendDirectMessage(
+        `Прикрепил файл «${file.name}» — он уже доступен вам в разделе «Полученные».`,
+        employee.id,
+        authStore.userId,
+      )
+      messages.value.push({
+        id: sent.id,
+        employeeId: employee.id,
+        senderId: authStore.userId,
+        text: sent.text,
+        createdAt: sent.createdAt,
+      })
+    }
+    await nextTick()
+    scrollToEnd()
+    // Файл появился в «Личных» у отправителя и в «Полученных» у коллеги —
+    // обновляем раздел документов, чтобы счётчики не отставали.
+    void filesStore.loadInitialData()
+  } catch {
+    attachError.value = 'Не удалось прикрепить файл: сервер недоступен. Попробуйте ещё раз позже.'
+  } finally {
+    isAttaching.value = false
+  }
+}
+
+const messagesPanelRef = ref<HTMLElement | null>(null)
+
 function scrollToEnd() {
-  const panel = document.querySelector('.messages-panel')
+  const panel = messagesPanelRef.value
   if (panel) panel.scrollTop = panel.scrollHeight
 }
 
-function handleFileAttach() {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.multiple = true
-  input.onchange = (e) => {
-    const files = (e.target as HTMLInputElement).files
-    if (files && files.length > 0 && selectedEmployee.value) {
-      Array.from(files).forEach(file => {
-        const fileMessage: DirectMessage = {
-          id: `msg-${Date.now()}-${file.name}`,
-          employeeId: selectedEmployee.value!.id,
-          senderId: authStore.userId,
-          text: `📎 Файл: ${file.name}`,
-          createdAt: new Date().toISOString(),
-        }
-        messages.value.push(fileMessage)
-      })
-    }
-  }
-  input.click()
+function isNearBottom() {
+  const panel = messagesPanelRef.value
+  if (!panel) return true
+  return panel.scrollHeight - panel.scrollTop - panel.clientHeight < 80
 }
 
-onMounted(async () => {
-  await loadColleagues()
-})
-
-watch(selectedEmployee, (newEmp) => {
+function stopPolling() {
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null
   }
+}
+
+onMounted(async () => {
+  loadPinned()
+  await loadColleagues()
+})
+
+onBeforeUnmount(stopPolling)
+
+watch(selectedEmployee, (newEmp) => {
+  stopPolling()
   if (newEmp) {
-    pollTimer = setInterval(() => loadMessages(newEmp.id), 5000)
+    pollTimer = setInterval(() => loadMessages(newEmp.id, { silent: true }), 5000)
   }
 })
 </script>
@@ -201,7 +267,10 @@ watch(selectedEmployee, (newEmp) => {
       <div class="employees-header">
         <h3>Сотрудники</h3>
         <div class="search-box">
-          <span class="search-icon">⌕</span>
+          <svg class="search-icon" viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" />
+            <path d="m13.5 13.5 3.5 3.5" />
+          </svg>
           <input
             v-model="searchQuery"
             type="text"
@@ -215,20 +284,24 @@ watch(selectedEmployee, (newEmp) => {
       <template v-if="pinnedColleagues.length">
         <div class="pinned-section">
           <div class="section-title">Закреплённые</div>
-          <button
+          <div
             v-for="employee in pinnedColleagues"
             :key="employee.id"
             class="employee-item employee-item--pinned"
             :class="{ 'employee-item--active': selectedEmployee?.id === employee.id }"
+            role="button"
+            tabindex="0"
             @click="selectEmployee(employee)"
+            @keydown.enter.prevent="selectEmployee(employee)"
           >
             <button
+              type="button"
               class="pin-button"
               :class="{ 'pin-button--pinned': isPinned(employee.id) }"
               @click.stop="togglePin(employee.id)"
               :title="isPinned(employee.id) ? 'Открепить' : 'Закрепить'"
             >
-              📌
+              <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 1.5 14.5 6.5 13 8l-.5-.5-3 3V14l-1.5 1.5-2.5-4-4-2.5L3 7.5h3.5l3-3L9 4z"/></svg>
             </button>
             <div class="employee-avatar">
               {{ employee.name.charAt(0).toUpperCase() }}
@@ -237,27 +310,31 @@ watch(selectedEmployee, (newEmp) => {
               <div class="employee-name">{{ employee.name }}</div>
               <div class="employee-role">{{ employee.role }}</div>
             </div>
-          </button>
+          </div>
         </div>
       </template>
 
       <!-- Остальные -->
       <div class="employees-list" :class="{ 'employees-list--no-pinned': !pinnedColleagues.length }">
         <div v-if="unpinnedColleagues.length" class="section-title">Остальные</div>
-        <button
+        <div
           v-for="employee in unpinnedColleagues"
           :key="employee.id"
           class="employee-item"
           :class="{ 'employee-item--active': selectedEmployee?.id === employee.id }"
+          role="button"
+          tabindex="0"
           @click="selectEmployee(employee)"
+          @keydown.enter.prevent="selectEmployee(employee)"
         >
           <button
+            type="button"
             class="pin-button"
             :class="{ 'pin-button--pinned': isPinned(employee.id) }"
             @click.stop="togglePin(employee.id)"
             :title="isPinned(employee.id) ? 'Открепить' : 'Закрепить'"
           >
-            📌
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 1.5 14.5 6.5 13 8l-.5-.5-3 3V14l-1.5 1.5-2.5-4-4-2.5L3 7.5h3.5l3-3L9 4z"/></svg>
           </button>
           <div class="employee-avatar">
             {{ employee.name.charAt(0).toUpperCase() }}
@@ -266,7 +343,7 @@ watch(selectedEmployee, (newEmp) => {
             <div class="employee-name">{{ employee.name }}</div>
             <div class="employee-role">{{ employee.role }}</div>
           </div>
-        </button>
+        </div>
         <div v-if="filteredColleagues.length === 0" class="empty-search">
           <p>Ничего не найдено</p>
         </div>
@@ -275,7 +352,12 @@ watch(selectedEmployee, (newEmp) => {
 
     <section class="messages-main">
       <div v-if="!selectedEmployee" class="no-selection">
-        <div class="no-selection-icon">✉</div>
+        <div class="no-selection-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m3 7 9 6 9-6" />
+          </svg>
+        </div>
         <h3>Выберите сотрудника</h3>
         <p>Выберите сотрудника из списка слева, чтобы начать чат</p>
       </div>
@@ -293,7 +375,7 @@ watch(selectedEmployee, (newEmp) => {
           </div>
         </div>
 
-        <div class="messages-panel">
+        <div ref="messagesPanelRef" class="messages-panel">
           <div v-if="isLoading" class="empty-messages">
             <p>Загрузка сообщений...</p>
           </div>
@@ -316,22 +398,28 @@ watch(selectedEmployee, (newEmp) => {
             placeholder="Введите сообщение..."
             :disabled="isSending"
           />
+          <input ref="attachInputRef" type="file" multiple hidden @change="attachFiles" />
           <button
             type="button"
             class="attach-button"
-            @click="handleFileAttach"
-            title="Прикрепить файл"
+            :disabled="isAttaching"
+            title="Прикрепить файл — получатель увидит его в разделе «Полученные»"
+            @click="attachInputRef?.click()"
           >
-            ✚
+            <svg v-if="!isAttaching" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+            <span v-else class="attach-button__spinner" aria-hidden="true" />
           </button>
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             class="send-button"
             :disabled="!messageText.trim() || isSending"
           >
             Отправить
           </button>
         </form>
+        <p v-if="attachError" class="attach-error">{{ attachError }}</p>
       </div>
     </section>
   </div>
@@ -347,8 +435,8 @@ watch(selectedEmployee, (newEmp) => {
 
 .employees-sidebar {
   border: 1px solid var(--line);
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.76);
+  border-radius: 10px;
+  background: #ffffff;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -367,7 +455,7 @@ watch(selectedEmployee, (newEmp) => {
   margin-top: 12px;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 6px;
   background: #fff;
 }
 
@@ -395,16 +483,17 @@ watch(selectedEmployee, (newEmp) => {
 .pinned-section {
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
-  background: rgba(81, 119, 255, 0.03);
+  background: rgba(46, 89, 74, 0.03);
 }
 
 .section-title {
   padding: 8px 4px 6px;
-  font-size: 11px;
-  font-weight: 800;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
   color: var(--muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 .employees-list {
@@ -445,17 +534,17 @@ watch(selectedEmployee, (newEmp) => {
 }
 
 .pin-button:hover {
-  background: rgba(81, 119, 255, 0.1);
+  background: rgba(46, 89, 74, 0.1);
 }
 
 .pin-button--pinned {
   opacity: 1;
-  color: #294bd6;
-  background: var(--accent-soft);
+  color: var(--amber);
+  background: var(--amber-soft);
 }
 
 .employee-item--pinned {
-  background: rgba(81, 119, 255, 0.04);
+  background: rgba(46, 89, 74, 0.04);
 }
 
 .employees-list {
@@ -474,35 +563,40 @@ watch(selectedEmployee, (newEmp) => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background 0.15s ease, border-color 0.15s ease;
   text-align: left;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
+}
+
+.employee-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .employee-item:hover {
-  background: #f6f7fb;
+  background: var(--fill-soft);
 }
 
 .employee-item--active {
   background: var(--accent-soft);
-  border-color: rgba(81, 119, 255, 0.32);
+  border-color: rgba(46, 89, 74, 0.32);
 }
 
 .employee-avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
-  color: #fff;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -537,8 +631,8 @@ watch(selectedEmployee, (newEmp) => {
 
 .messages-main {
   border: 1px solid var(--line);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.76);
+  border-radius: 10px;
+  background: #ffffff;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -558,9 +652,8 @@ watch(selectedEmployee, (newEmp) => {
 }
 
 .no-selection-icon {
-  font-size: 64px;
   margin-bottom: 16px;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .no-selection h3 {
@@ -622,18 +715,51 @@ watch(selectedEmployee, (newEmp) => {
 
 .message-input-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 48px auto;
+  grid-template-columns: minmax(0, 1fr) 44px auto;
   gap: 10px;
   padding: 16px 20px;
   border-top: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.5);
+  background: #ffffff;
+}
+
+.attach-button {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: var(--panel);
+}
+
+.attach-button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--fill-soft);
+}
+
+.attach-button__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: attach-spin 0.7s linear infinite;
+}
+
+@keyframes attach-spin {
+  to { transform: rotate(360deg); }
+}
+
+.attach-error {
+  margin: 8px 20px 14px;
+  color: var(--danger);
+  font-size: 12px;
 }
 
 .message-input-form input {
   min-height: 48px;
   padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -644,36 +770,25 @@ watch(selectedEmployee, (newEmp) => {
   cursor: not-allowed;
 }
 
-.attach-button,
 .send-button {
   border: 0;
-  border-radius: 14px;
+  border-radius: 6px;
   min-height: 48px;
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
-}
-
-.attach-button {
-  width: 48px;
-  background: #eef3f8;
-  font-size: 20px;
-}
-
-.attach-button:hover {
-  background: #e0e7f0;
 }
 
 .send-button {
   padding: 0 20px;
   color: #fff;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 12px 30px rgba(81, 119, 255, 0.28);
+  background: var(--accent);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .send-button:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 14px 34px rgba(81, 119, 255, 0.35);
+  box-shadow: 0 8px 24px rgba(31, 36, 39, 0.12);
 }
 
 .send-button:disabled {
@@ -711,7 +826,7 @@ watch(selectedEmployee, (newEmp) => {
 
 @media (max-width: 640px) {
   .employees-sidebar {
-    border-radius: 16px;
+    border-radius: 8px;
     max-height: 180px;
   }
 
@@ -774,7 +889,7 @@ watch(selectedEmployee, (newEmp) => {
   }
 
   .messages-main {
-    border-radius: 16px;
+    border-radius: 8px;
     min-height: 350px;
   }
 
@@ -827,25 +942,20 @@ watch(selectedEmployee, (newEmp) => {
     gap: 8px;
   }
 
+  .attach-button {
+    min-height: 42px;
+  }
+
   .message-input-form input {
     min-height: 42px;
     padding: 0 12px;
-    border-radius: 12px;
+    border-radius: 6px;
     font-size: 16px;
   }
 
-  .attach-button,
   .send-button {
     min-height: 42px;
-    border-radius: 12px;
-  }
-
-  .attach-button {
-    width: 40px;
-    font-size: 16px;
-  }
-
-  .send-button {
+    border-radius: 6px;
     padding: 0 14px;
     font-size: 14px;
   }

@@ -712,7 +712,9 @@ def _xlsx_preview(path: Path, title: str) -> str:
                 continue
             cell_type = cell.attrib.get('t')
             value_node = next((child for child in cell if child.tag.endswith('}v')), None)
-            value = value_node.text if value_node is not None else ''
+            # У пустой ячейки <v/> text равен None — без подстраховки
+            # value.isdigit() уронит предпросмотр с AttributeError.
+            value = (value_node.text if value_node is not None else '') or ''
             if cell_type == 's' and value.isdigit():
                 value = shared_strings[int(value)] if int(value) < len(shared_strings) else value
             cells.append(f'<td>{html.escape(value or "")}</td>')
