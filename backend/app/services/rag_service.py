@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import time
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
@@ -46,6 +47,9 @@ RAG_INDEX_FILE = STORAGE_DIR / 'rag_index.json'
 
 OPENAI_EMBEDDING_MODEL = os.getenv('OPENAI_EMBEDDING_MODEL', 'text-embedding-3-small')
 OPENAI_CHAT_MODEL = os.getenv('OPENAI_CHAT_MODEL', 'gpt-5-mini')
+OPENAI_TIMEOUT = float(os.getenv('OPENAI_TIMEOUT', '20.0'))
+OPENAI_EMBEDDING_TIMEOUT = float(os.getenv('OPENAI_EMBEDDING_TIMEOUT', '10'))
+OPENAI_MAX_RETRIES = int(os.getenv('OPENAI_MAX_RETRIES', '0'))
 
 # Запасной OpenAI-compatible endpoint: OpenRouter/Freemodel/локальный gateway и т.п.
 # Используется только для формулировки ответа, retrieval остаётся строго по документам.
@@ -58,6 +62,13 @@ COMPATIBLE_TIMEOUT = float(os.getenv('OPENAI_COMPATIBLE_TIMEOUT', '120'))
 
 RAG_TOP_K = int(os.getenv('RAG_TOP_K', '5'))
 MAX_CONTEXT_CHARS = int(os.getenv('RAG_MAX_CONTEXT_CHARS', '11000'))
+FAST_VOICE_MODE = os.getenv('RAG_FAST_VOICE_MODE', 'true').lower() not in {'0', 'false', 'no', 'off'}
+FAST_MAX_CONTEXT_CHARS = int(os.getenv('RAG_FAST_MAX_CONTEXT_CHARS', '1400'))
+FAST_MAX_OUTPUT_CHARS = int(os.getenv('RAG_FAST_MAX_OUTPUT_CHARS', '180'))
+FAST_MAX_OUTPUT_TOKENS = int(os.getenv('RAG_FAST_MAX_OUTPUT_TOKENS', '45'))
+OPENAI_FAST_MAX_OUTPUT_TOKENS = int(os.getenv('OPENAI_FAST_MAX_OUTPUT_TOKENS', str(max(FAST_MAX_OUTPUT_TOKENS, 256))))
+LLM_DEADLINE_SECONDS = float(os.getenv('RAG_LLM_DEADLINE_SECONDS', '0'))
+FAST_EXTERNAL_QUERY_EMBEDDINGS = os.getenv('RAG_FAST_EXTERNAL_QUERY_EMBEDDINGS', 'false').lower() not in {'0', 'false', 'no', 'off'}
 MIN_EMBEDDING_SCORE = float(os.getenv('RAG_MIN_EMBEDDING_SCORE', os.getenv('RAG_MIN_RELEVANCE_SCORE', '0.30')))
 MIN_KEYWORD_SCORE = float(os.getenv('RAG_MIN_KEYWORD_SCORE', '2.0'))
 MIN_KEYWORD_OVERLAP = int(os.getenv('RAG_MIN_KEYWORD_OVERLAP', '1'))
@@ -149,10 +160,11 @@ def _write_index(data: dict[str, Any]) -> None:
         json.dump(data, file, ensure_ascii=False, indent=2)
 
 
-def _openai_client() -> Any | None:
+def _openai_client(timeout: float | None = None, max_retries: int | None = None) -> Any | None:
     if not os.getenv('OPENAI_API_KEY') or OpenAI is None:
         return None
-    return OpenAI()
+    retries = OPENAI_MAX_RETRIES if max_retries is None else max_retries
+    return OpenAI(timeout=timeout or OPENAI_TIMEOUT, max_retries=retries)
 
 
 def is_openai_enabled() -> bool:
@@ -379,7 +391,7 @@ def _embed_texts(texts: list[str]) -> tuple[list[list[float] | None], str, str, 
     if not texts:
         return [], _preferred_embedding_model_id(), 'none', None
 
-    client = _openai_client()
+    client = _openai_client(OPENAI_EMBEDDING_TIMEOUT, max_retries=2)
     if client is not None:
         try:
             response = client.embeddings.create(model=OPENAI_EMBEDDING_MODEL, input=texts, encoding_format='float')
@@ -430,6 +442,7 @@ def index_document(file_record: dict[str, Any], path: Path) -> dict[str, Any]:
             'keywordTokens': sorted(set(_tokens(chunk_text)))[:120],
             'createdAt': _now_iso(),
         })
+    index['chunks'].extend(new_chunks)
 
     index['embeddingModel'] = embedding_model
     index['chatModel'] = _preferred_chat_model_id()
@@ -584,8 +597,35 @@ def search(query: str, user_id: str, limit: int = RAG_TOP_K) -> list[RagHit]:
     if not chunks:
         return []
 
-    query_embeddings, query_model, query_provider, _ = _embed_texts([query])
-    query_embedding = query_embeddings[0] if query_embeddings else None
+    chunk_models = Counter(str(chunk.get('embeddingModel') or '') for chunk in chunks if chunk.get('embedding'))
+    preferred_chunk_model = chunk_models.most_common(1)[0][0] if chunk_models else ''
+    if preferred_chunk_model == LOCAL_EMBEDDING_MODEL_ID:
+        query_embedding = _hash_embedding(query)
+        query_model = LOCAL_EMBEDDING_MODEL_ID
+        query_provider = 'local_hash'
+    elif preferred_chunk_model == OPENAI_EMBEDDING_MODEL and not FAST_VOICE_MODE:
+        query_embeddings, query_model, query_provider, _ = _embed_texts([query])
+        query_embedding = query_embeddings[0] if query_embeddings else None
+    elif preferred_chunk_model == OPENAI_EMBEDDING_MODEL and FAST_EXTERNAL_QUERY_EMBEDDINGS:
+        client = _openai_client(min(OPENAI_EMBEDDING_TIMEOUT, 0.5), max_retries=0)
+        if client is not None:
+            try:
+                response = client.embeddings.create(model=OPENAI_EMBEDDING_MODEL, input=[query], encoding_format='float')
+                query_embedding = response.data[0].embedding if response.data else None
+                query_model = OPENAI_EMBEDDING_MODEL
+                query_provider = 'openai'
+            except Exception:
+                query_embedding = None
+                query_model = ''
+                query_provider = 'keyword'
+        else:
+            query_embedding = None
+            query_model = ''
+            query_provider = 'keyword'
+    else:
+        query_embedding = None
+        query_model = ''
+        query_provider = 'keyword'
     query_tokens = set(_tokens(query))
     broad_question = _is_broad_document_question(query_tokens)
     hits: list[RagHit] = []
@@ -634,12 +674,13 @@ def search(query: str, user_id: str, limit: int = RAG_TOP_K) -> list[RagHit]:
 def _context_from_hits(hits: list[RagHit]) -> str:
     parts: list[str] = []
     total = 0
+    max_context_chars = FAST_MAX_CONTEXT_CHARS if FAST_VOICE_MODE else MAX_CONTEXT_CHARS
     for hit in hits:
         chunk = hit.text.strip()
         if not chunk:
             continue
         block = f'[Источник: {hit.file_name}, chunk {hit.chunk_index + 1}, score {hit.score:.3f}]\n{chunk}'
-        if total + len(block) > MAX_CONTEXT_CHARS:
+        if total + len(block) > max_context_chars:
             break
         parts.append(block)
         total += len(block)
@@ -660,16 +701,60 @@ def _fallback_answer(question: str, hits: list[RagHit]) -> str:
     )
 
 
-def _openai_answer(instructions: str, prompt: str) -> str:
-    client = _openai_client()
+def _compact_answer_for_voice(answer: str) -> str:
+    if not FAST_VOICE_MODE:
+        return answer
+    normalized = re.sub(r'\s+', ' ', answer).strip()
+    if len(normalized) <= FAST_MAX_OUTPUT_CHARS:
+        return normalized
+    sentences = re.split(r'(?<=[.!?])\s+', normalized)
+    compact = ''
+    for sentence in sentences:
+        next_value = f'{compact} {sentence}'.strip()
+        if len(next_value) > FAST_MAX_OUTPUT_CHARS:
+            break
+        compact = next_value
+        if compact.count('.') + compact.count('!') + compact.count('?') >= 2:
+            break
+    if compact:
+        return compact
+    shortened = normalized[:FAST_MAX_OUTPUT_CHARS].rsplit(' ', 1)[0].rstrip('.,;:')
+    return f'{shortened}.'
+
+
+def _response_output_text(response: Any) -> str:
+    direct = (getattr(response, 'output_text', '') or '').strip()
+    if direct:
+        return direct
+    parts: list[str] = []
+    for item in getattr(response, 'output', []) or []:
+        for content in getattr(item, 'content', []) or []:
+            text = getattr(content, 'text', None)
+            if isinstance(text, str) and text.strip():
+                parts.append(text.strip())
+            elif isinstance(content, dict):
+                value = content.get('text')
+                if isinstance(value, str) and value.strip():
+                    parts.append(value.strip())
+    return '\n'.join(parts).strip()
+
+
+def _openai_answer(instructions: str, prompt: str, timeout: float | None = None) -> str:
+    client = _openai_client(timeout)
     if client is None:
         raise RuntimeError('OpenAI client is not configured')
-    response = client.responses.create(
-        model=OPENAI_CHAT_MODEL,
-        instructions=instructions,
-        input=prompt,
-    )
-    return (getattr(response, 'output_text', '') or '').strip()
+    request: dict[str, Any] = {
+        'model': OPENAI_CHAT_MODEL,
+        'instructions': instructions,
+        'input': prompt,
+    }
+    if FAST_VOICE_MODE:
+        request['max_output_tokens'] = OPENAI_FAST_MAX_OUTPUT_TOKENS
+    response = client.responses.create(**request)
+    answer = _response_output_text(response)
+    if not answer and getattr(response, 'status', None) == 'incomplete':
+        raise RuntimeError(f'OpenAI response incomplete: {getattr(response, "incomplete_details", None)}')
+    return answer
 
 
 def _compatible_headers() -> dict[str, str]:
@@ -684,20 +769,23 @@ def _compatible_headers() -> dict[str, str]:
     return headers
 
 
-def _compatible_answer(instructions: str, prompt: str) -> str:
+def _compatible_answer(instructions: str, prompt: str, timeout: float | None = None) -> str:
     if not is_openai_compatible_enabled() or httpx is None:
         raise RuntimeError('OpenAI-compatible endpoint is not configured')
     messages = [
         {'role': 'system', 'content': instructions},
         {'role': 'user', 'content': prompt},
     ]
-    with httpx.Client(base_url=COMPATIBLE_BASE_URL, timeout=COMPATIBLE_TIMEOUT, headers=_compatible_headers()) as client:
-        response = client.post('/chat/completions', json={
+    with httpx.Client(base_url=COMPATIBLE_BASE_URL, timeout=timeout or COMPATIBLE_TIMEOUT, headers=_compatible_headers()) as client:
+        payload: dict[str, Any] = {
             'model': COMPATIBLE_CHAT_MODEL,
             'messages': messages,
             'temperature': 0.2,
             'stream': False,
-        })
+        }
+        if FAST_VOICE_MODE:
+            payload['max_tokens'] = FAST_MAX_OUTPUT_TOKENS
+        response = client.post('/chat/completions', json=payload)
         response.raise_for_status()
         payload = response.json()
     choices = payload.get('choices') or []
@@ -710,19 +798,30 @@ def _compatible_answer(instructions: str, prompt: str) -> str:
 
 def _generate_answer(instructions: str, prompt: str, metadata: dict[str, Any]) -> str:
     errors: list[str] = []
+    deadline = time.monotonic() + LLM_DEADLINE_SECONDS if LLM_DEADLINE_SECONDS > 0 else None
 
-    if is_openai_enabled():
+    def remaining_timeout(default_timeout: float) -> float:
+        if deadline is None:
+            return default_timeout
+        return max(0.05, min(default_timeout, deadline - time.monotonic()))
+
+    def deadline_exceeded() -> bool:
+        return deadline is not None and time.monotonic() >= deadline
+
+    if is_openai_enabled() and not deadline_exceeded():
         try:
-            answer = _openai_answer(instructions, prompt)
+            answer = _openai_answer(instructions, prompt, remaining_timeout(OPENAI_TIMEOUT))
             if answer:
                 metadata['generationProvider'] = 'openai'
                 return answer
         except Exception as error:
             errors.append(f'openai: {error}')
 
-    if is_openai_compatible_enabled():
+    if deadline_exceeded():
+        errors.append(f'llm_deadline: {LLM_DEADLINE_SECONDS:.2f}s')
+    elif is_openai_compatible_enabled():
         try:
-            answer = _compatible_answer(instructions, prompt)
+            answer = _compatible_answer(instructions, prompt, remaining_timeout(COMPATIBLE_TIMEOUT))
             if answer:
                 metadata['generationProvider'] = 'openai-compatible'
                 return answer
@@ -758,6 +857,11 @@ def answer_question(question: str, user_id: str) -> tuple[str, list[RagHit], dic
         'Если вопрос не относится к работе или документам компании, вежливо откажись отвечать. '
         'Пиши кратко и по-деловому. В конце добавь раздел "Источники" только если ответ действительно найден в контексте.'
     )
+    if FAST_VOICE_MODE:
+        instructions += (
+            f' Voice mode: answer in Russian in one short sentence, under {FAST_MAX_OUTPUT_CHARS} characters. '
+            'Give only the direct answer. Do not add a sources section, lists, preambles, caveats, or extra formatting.'
+        )
     prompt = (
         f'Вопрос сотрудника:\n{question}\n\n'
         f'Контекст из документов, доступных этому пользователю:\n{context}'
@@ -767,6 +871,7 @@ def answer_question(question: str, user_id: str) -> tuple[str, list[RagHit], dic
     if not answer:
         metadata['mode'] = 'retrieval_only'
         return _fallback_answer(question, hits), hits, metadata
+    answer = _compact_answer_for_voice(answer)
 
     if _answer_says_not_found(answer):
         metadata['mode'] = 'llm_not_found'

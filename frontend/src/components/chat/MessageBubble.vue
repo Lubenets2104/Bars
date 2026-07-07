@@ -1,13 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import DOMPurify from 'dompurify'
+import { Remarkable } from 'remarkable'
 import type { ChatMessage, DirectMessage } from '@/shared/types'
 import { formatDate } from '@/shared/utils/format'
 import { useAuthStore } from '@/shared/stores/auth.store'
+import { currentAudioUrl, playSingletonAudio, stopAudio } from '@/shared/utils/audioPlayer'
 
 const authStore = useAuthStore()
 
-defineProps<{
+const props = defineProps<{
   message: ChatMessage | DirectMessage
 }>()
+
+const markdown = new Remarkable({
+  breaks: true,
+  linkify: true,
+  typographer: false,
+  html: false,
+})
 
 const isDirectMessage = (msg: ChatMessage | DirectMessage): msg is DirectMessage => {
   return 'employeeId' in msg
@@ -19,6 +30,24 @@ const isMine = (msg: ChatMessage | DirectMessage): boolean => {
   }
   return msg.role === 'user'
 }
+
+const renderedMessage = computed(() => {
+  if (isDirectMessage(props.message)) return ''
+  return DOMPurify.sanitize(markdown.render(props.message.text))
+})
+
+const isCurrentAudio = computed(() => {
+  return !isDirectMessage(props.message) && props.message.audioUrl === currentAudioUrl.value
+})
+
+function toggleAudio(url?: string | null) {
+  if (!url) return
+  if (currentAudioUrl.value === url) {
+    stopAudio()
+    return
+  }
+  playSingletonAudio(url)
+}
 </script>
 
 <template>
@@ -28,10 +57,20 @@ const isMine = (msg: ChatMessage | DirectMessage): boolean => {
   >
     <div class="message__body">
       <span v-if="!isDirectMessage(message) && !isMine(message)" class="message__author">Барс</span>
-      <p>{{ message.text }}</p>
+      <div v-if="!isDirectMessage(message)" class="message__content" v-html="renderedMessage" />
+      <p v-else>{{ message.text }}</p>
       <div v-if="!isDirectMessage(message) && message.sources?.length" class="message__sources">
         <span v-for="source in message.sources" :key="source.id">{{ source.name }}</span>
       </div>
+      <button
+        v-if="!isDirectMessage(message) && !isMine(message) && message.audioUrl"
+        class="message__audio"
+        type="button"
+        :title="isCurrentAudio ? 'Stop audio' : 'Play audio'"
+        @click="toggleAudio(message.audioUrl)"
+      >
+        {{ isCurrentAudio ? '■' : '▶' }}
+      </button>
     </div>
     <time>{{ formatDate(message.createdAt) }}</time>
   </article>
@@ -68,5 +107,31 @@ const isMine = (msg: ChatMessage | DirectMessage): boolean => {
   color: var(--muted);
   font-family: var(--mono);
   font-size: 10.5px;
+}
+
+.message__content :deep(p) {
+  margin: 0;
+}
+
+.message__content :deep(p + p) {
+  margin-top: 8px;
+}
+
+.message__audio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--fill-soft);
+  color: var(--amber);
+  cursor: pointer;
+}
+
+.message__audio:hover {
+  border-color: var(--amber);
 }
 </style>

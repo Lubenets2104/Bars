@@ -11,10 +11,12 @@
   },
   "dependencies": {
     "@vitejs/plugin-vue": "latest",
+    "dompurify": "^3.4.11",
+    "pinia": "latest",
+    "remarkable": "^2.0.1",
     "vite": "latest",
     "vue": "latest",
-    "vue-router": "latest",
-    "pinia": "latest"
+    "vue-router": "latest"
   },
   "devDependencies": {
     "typescript": "latest",

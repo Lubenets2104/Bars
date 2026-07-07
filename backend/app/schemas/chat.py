@@ -15,6 +15,7 @@ class ChatMessage(BaseModel):
     text: str
     createdAt: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
     sources: list[KnowledgeFile] = Field(default_factory=list)
+    audioUrl: str | None = None
 
 
 class ChatResponse(BaseModel):
