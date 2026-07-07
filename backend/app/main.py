@@ -1,10 +1,17 @@
 import os
+from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, chat, direct_messages, files, folders, meta, notifications, rag
-from app.services import file_storage
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(PROJECT_ROOT / '.env')
+load_dotenv(BACKEND_ROOT / '.env', override=False)
+
+from app.routers import auth, chat, direct_messages, files, folders, meta, notifications, rag, tts
+from app.services import file_storage, tts_service
 
 app = FastAPI(title='Bars / OnboardAI Backend', version='0.2.0')
 
@@ -32,11 +39,13 @@ app.include_router(notifications.router)
 app.include_router(direct_messages.router)
 app.include_router(meta.router)
 app.include_router(rag.router)
+app.include_router(tts.router)
 
 
 @app.on_event('startup')
 async def startup() -> None:
     file_storage.init_storage()
+    tts_service.preload()
 
 
 @app.get('/')

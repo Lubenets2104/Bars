@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.schemas.chat import ChatHistoryResponse, ChatMessage, ChatRequest, ChatResponse
-from app.services import chat_repo, file_storage, rag_service
+from app.services import chat_repo, file_storage, rag_service, tts_service
 
 router = APIRouter(prefix='/api/chat', tags=['chat'])
 
@@ -51,7 +51,7 @@ async def send_message(
                 source_ids.append(hit.file_id)
         sources = [file_storage.get_file(file_id, userId) for file_id in source_ids]
 
-    assistant_message = ChatMessage(role='assistant', text=answer, sources=sources)
+    assistant_message = ChatMessage(role='assistant', text=answer, sources=sources, audioUrl=tts_service.audio_url(answer))
     if text:
         await chat_repo.append_messages(session, userId, [
             user_message.model_dump(mode='json'),
