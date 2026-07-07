@@ -50,6 +50,7 @@ OPENAI_CHAT_MODEL = os.getenv('OPENAI_CHAT_MODEL', 'gpt-5-mini')
 OPENAI_TIMEOUT = float(os.getenv('OPENAI_TIMEOUT', '20.0'))
 OPENAI_EMBEDDING_TIMEOUT = float(os.getenv('OPENAI_EMBEDDING_TIMEOUT', '10'))
 OPENAI_MAX_RETRIES = int(os.getenv('OPENAI_MAX_RETRIES', '0'))
+OPENAI_REASONING_EFFORT = os.getenv('OPENAI_REASONING_EFFORT', '').strip().lower()
 
 # Запасной OpenAI-compatible endpoint: OpenRouter/Freemodel/локальный gateway и т.п.
 # Используется только для формулировки ответа, retrieval остаётся строго по документам.
@@ -62,14 +63,14 @@ COMPATIBLE_TIMEOUT = float(os.getenv('OPENAI_COMPATIBLE_TIMEOUT', '120'))
 
 RAG_TOP_K = int(os.getenv('RAG_TOP_K', '5'))
 MAX_CONTEXT_CHARS = int(os.getenv('RAG_MAX_CONTEXT_CHARS', '11000'))
-FAST_VOICE_MODE = os.getenv('RAG_FAST_VOICE_MODE', 'true').lower() not in {'0', 'false', 'no', 'off'}
+FAST_VOICE_MODE = os.getenv('RAG_FAST_VOICE_MODE', 'false').lower() not in {'0', 'false', 'no', 'off'}
 FAST_MAX_CONTEXT_CHARS = int(os.getenv('RAG_FAST_MAX_CONTEXT_CHARS', '1400'))
 FAST_MAX_OUTPUT_CHARS = int(os.getenv('RAG_FAST_MAX_OUTPUT_CHARS', '180'))
 FAST_MAX_OUTPUT_TOKENS = int(os.getenv('RAG_FAST_MAX_OUTPUT_TOKENS', '45'))
-OPENAI_FAST_MAX_OUTPUT_TOKENS = int(os.getenv('OPENAI_FAST_MAX_OUTPUT_TOKENS', str(max(FAST_MAX_OUTPUT_TOKENS, 256))))
+OPENAI_FAST_MAX_OUTPUT_TOKENS = int(os.getenv('OPENAI_FAST_MAX_OUTPUT_TOKENS', str(max(FAST_MAX_OUTPUT_TOKENS, 16000))))
 LLM_DEADLINE_SECONDS = float(os.getenv('RAG_LLM_DEADLINE_SECONDS', '0'))
 FAST_EXTERNAL_QUERY_EMBEDDINGS = os.getenv('RAG_FAST_EXTERNAL_QUERY_EMBEDDINGS', 'false').lower() not in {'0', 'false', 'no', 'off'}
-MIN_EMBEDDING_SCORE = float(os.getenv('RAG_MIN_EMBEDDING_SCORE', os.getenv('RAG_MIN_RELEVANCE_SCORE', '0.30')))
+MIN_EMBEDDING_SCORE = float(os.getenv('RAG_MIN_EMBEDDING_SCORE', os.getenv('RAG_MIN_RELEVANCE_SCORE', '0.25')))
 MIN_KEYWORD_SCORE = float(os.getenv('RAG_MIN_KEYWORD_SCORE', '2.0'))
 MIN_KEYWORD_OVERLAP = int(os.getenv('RAG_MIN_KEYWORD_OVERLAP', '1'))
 CHUNK_TARGET_CHARS = int(os.getenv('RAG_CHUNK_TARGET_CHARS', '1500'))
@@ -750,6 +751,8 @@ def _openai_answer(instructions: str, prompt: str, timeout: float | None = None)
     }
     if FAST_VOICE_MODE:
         request['max_output_tokens'] = OPENAI_FAST_MAX_OUTPUT_TOKENS
+    if OPENAI_CHAT_MODEL.startswith('gpt-5') and OPENAI_REASONING_EFFORT not in {'', 'default'}:
+        request['reasoning'] = {'effort': OPENAI_REASONING_EFFORT}
     response = client.responses.create(**request)
     answer = _response_output_text(response)
     if not answer and getattr(response, 'status', None) == 'incomplete':
